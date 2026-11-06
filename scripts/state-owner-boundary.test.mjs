@@ -34,6 +34,7 @@ const durableStateOwners = [
       "apps/desktop/electron/persistence/auto-compact-settings-store.ts",
       "apps/desktop/electron/persistence/run-settings-store.ts",
       "apps/desktop/electron/scheduled-tasks/scheduled-task-store.ts",
+      "apps/desktop/electron/remote/remote-host-store.ts",
       reviewedStore,
       checkpointStore,
     ],
