@@ -27,7 +27,12 @@ export type ScriptedReply =
       readonly thinking?: readonly string[];
       readonly holdAfterThinking?: Promise<void>;
     }
-  | { readonly tool: string; readonly args: Readonly<Record<string, unknown>> }
+  | {
+      readonly tool: string;
+      readonly args: Readonly<Record<string, unknown>>;
+      /** Reply text streamed before the call, as a model that answers and then calls a tool. */
+      readonly text?: string;
+    }
   | { readonly error: { readonly status: number; readonly message: string } };
 
 export interface ScriptedOpenAiServer {
@@ -81,6 +86,7 @@ export async function startScriptedOpenAiServer(
         );
       if ("tool" in next) {
         calls += 1;
+        if (next.text) chunk({ role: "assistant", content: next.text }, null);
         chunk(
           {
             role: "assistant",

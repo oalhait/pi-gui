@@ -340,7 +340,8 @@ export function applyTimelineEvent(
         searchCount: 0,
         fileCount: 0,
       };
-      metrics.toolCount += 1;
+      // Naming the chat is not work on the task; the timeline leaves it out entirely.
+      if (event.toolName !== renameThreadToolName) metrics.toolCount += 1;
       const extensionLabel = state.extensionToolLabels(event.sessionRef).get(event.toolName);
       // Extension and thread tools count as tools: their names say nothing about files or searches.
       const nameHeuristics =

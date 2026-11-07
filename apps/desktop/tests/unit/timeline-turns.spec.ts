@@ -228,3 +228,43 @@ test("only a large request with a lapsed or unknown prompt cache gets the note",
   ).toBeUndefined();
   expect(largeContextForWait(undefined, usage(407_000))).toBeUndefined();
 });
+
+function renameCall(id: string, seconds: number, status: "success" | "error" = "success") {
+  return {
+    ...tool(id, seconds),
+    toolName: "rename_thread",
+    status,
+    label: "Renamed chat",
+  } as const;
+}
+
+test("the agent naming its chat is left out, so the reply stays the turn's last row", () => {
+  const renamedLast = [
+    message("u1", "user", 0),
+    message("a1", "assistant", 8),
+    renameCall("rename", 9),
+    { ...message("empty", "assistant", 10), text: "  \n" },
+  ];
+  expect(ids(renamedLast)).toEqual(["u1", "turn-marker:u1", "a1"]);
+
+  const renamedFirst = [
+    message("u1", "user", 0),
+    renameCall("rename", 1),
+    tool("t1", 3),
+    message("a1", "assistant", 8),
+  ];
+  expect(ids(renamedFirst)).toEqual(["u1", "t1", "turn-marker:u1", "a1"]);
+
+  // A refused call is left out too; pi-gui logs it instead.
+  expect(ids([message("u1", "user", 0), renameCall("rename", 1, "error")])).toEqual(["u1"]);
+});
+
+test("an assistant message with nothing to read is not shown, one with attachments is", () => {
+  const image = { kind: "image" as const, name: "a.png", mimeType: "image/png", data: "" };
+  const transcript = [
+    message("u1", "user", 0),
+    { ...message("blank", "assistant", 2), text: "" },
+    { ...message("picture", "assistant", 3), text: "", attachments: [image] },
+  ];
+  expect(ids(transcript)).toEqual(["u1", "turn-marker:u1", "picture"]);
+});

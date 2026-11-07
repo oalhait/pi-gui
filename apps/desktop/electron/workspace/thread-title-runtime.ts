@@ -5,8 +5,9 @@ import type {
   ExtensionFactory,
   ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { renameThreadToolName } from "../../contracts/thread-title";
 
-export const renameThreadToolName = "rename_thread";
+export { renameThreadToolName };
 export const renameThreadAction = "pi_gui_rename_thread";
 
 export const AGENT_THREAD_TITLE_MIN_LENGTH = 3;
@@ -95,9 +96,9 @@ export function createRenameThreadTool(
     exposure: "direct",
     description:
       "Set this chat's title in the pi-gui sidebar. Only works during the chat's first exchange.",
-    promptSnippet: "rename_thread: set this chat's sidebar title during its first exchange.",
+    promptSnippet: "rename_thread: set this chat's sidebar title in its first exchange.",
     promptGuidelines: [
-      "At the end of your first reply, if the chat title doesn't describe the task, call rename_thread with a short (2-6 word) sentence-case title. Don't call it in later turns.",
+      "In a chat's first exchange, if its title doesn't describe the task, call rename_thread with a short (2-6 word) sentence-case title as your very first step, before any text or other tools. Never call it after you have started answering, never in later turns, and don't mention the rename in your reply.",
     ],
     parameters: {
       type: "object",
@@ -107,17 +108,24 @@ export function createRenameThreadTool(
       required: ["title"],
     },
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      const parsed = normalizeAgentThreadTitle(
-        params && typeof params === "object" ? (params as { title?: unknown }).title : undefined,
-      );
-      if ("error" in parsed) {
-        throw new Error(parsed.error);
+      try {
+        const parsed = normalizeAgentThreadTitle(
+          params && typeof params === "object" ? (params as { title?: unknown }).title : undefined,
+        );
+        if ("error" in parsed) {
+          throw new Error(parsed.error);
+        }
+        if (!isFirstExchange(ctx.sessionManager.getBranch())) {
+          throw new Error(FIRST_EXCHANGE_ONLY_MESSAGE);
+        }
+        return renameThreadResult(await rename(ctx, parsed.title));
+      } catch (error) {
+        // The timeline leaves rename_thread calls out, so a refusal is only visible here.
+        console.warn(
+          `pi-gui: rename_thread refused: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        throw error;
       }
-      if (!isFirstExchange(ctx.sessionManager.getBranch())) {
-        throw new Error(FIRST_EXCHANGE_ONLY_MESSAGE);
-      }
-      const applied = await rename(ctx, parsed.title);
-      return renameThreadResult(applied);
     },
   };
 }

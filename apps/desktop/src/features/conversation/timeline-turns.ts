@@ -10,6 +10,7 @@ import type {
   TimelineTranscriptItem,
   TimelineTurnMarker,
 } from "../../../contracts/timeline-types";
+import { renameThreadToolName } from "../../../contracts/thread-title";
 
 const MIN_WORKED_DURATION_MS = 1_000;
 
@@ -31,6 +32,22 @@ export function largeContextForWait(
   // A warm cache answers quickly, so only a lapsed or unknown cache earns the note.
   if (!cacheExpired && !Number.isNaN(expiresAt)) return undefined;
   return { tokens, cacheExpired };
+}
+
+/**
+ * Rows the timeline leaves out. The agent naming its chat shows in the chat's title, and a row
+ * there would trail the reply when the model renames last, making the reply look cut off. An
+ * assistant message with no text or attachments (a model's empty follow-up) has nothing to show.
+ */
+function isHiddenRow(item: TimelineTranscriptItem, hideThinking: boolean): boolean {
+  if (item.kind === "thinking") return hideThinking;
+  if (item.kind === "tool") return item.toolName === renameThreadToolName;
+  return (
+    item.kind === "message" &&
+    item.role === "assistant" &&
+    !item.text.trim() &&
+    !item.attachments?.length
+  );
 }
 
 function isUserMessage(item: TimelineTranscriptItem | undefined): boolean {
@@ -72,8 +89,9 @@ export function buildDisplayTimelineItems(
     readonly hideThinking?: boolean;
   } = {},
 ): readonly DisplayTimelineItem[] {
-  const transcript = options.hideThinking
-    ? fullTranscript.filter((item) => item.kind !== "thinking")
+  const hideThinking = options.hideThinking === true;
+  const transcript = fullTranscript.some((item) => isHiddenRow(item, hideThinking))
+    ? fullTranscript.filter((item) => !isHiddenRow(item, hideThinking))
     : fullTranscript;
   // Marker to emit immediately before the transcript item at that index.
   // Index `transcript.length` means "after the last item".

@@ -614,7 +614,7 @@ export function previewFromTranscript(
     if (!item) {
       continue;
     }
-    if (item.kind === "message" && item.role === "assistant") {
+    if (item.kind === "message" && item.role === "assistant" && item.text.trim()) {
       return item.text;
     }
   }
@@ -624,7 +624,7 @@ export function previewFromTranscript(
     if (!item) {
       continue;
     }
-    if (item.kind === "message") {
+    if (item.kind === "message" && item.text.trim()) {
       return item.text;
     }
     if (item.kind === "tool" || item.kind === "activity") {

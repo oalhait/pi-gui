@@ -147,7 +147,7 @@ test.describe("rename_thread tool", () => {
     expect(renamed).toEqual([]);
   });
 
-  test("shows as a compact transcript row", () => {
+  test("keeps a readable label on the stored row, which the timeline leaves out", () => {
     const [row] = timelineFromDriverTranscript(
       [
         {
