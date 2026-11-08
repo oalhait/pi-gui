@@ -28,7 +28,12 @@ const PROVIDER = "scripted-anthropic";
 async function seedScriptedAnthropic(
   userDataDir: string,
   server: ScriptedAnthropicServer,
-  options: { readonly model: "scripted" | "quick"; readonly promptCache?: object },
+  options: {
+    readonly model: "scripted" | "quick";
+    readonly promptCache?: object;
+    /** Catalog prices per million tokens; pi only warms when a refresh is worth it. */
+    readonly cost?: object;
+  },
 ): Promise<string> {
   const agentDir = join(userDataDir, "agent");
   await seedAgentDir(agentDir, { withOpenAiAuth: false, withDefaultModel: false });
@@ -39,7 +44,7 @@ async function seedScriptedAnthropic(
       defaultModel: options.model,
       enabledModels: [`${PROVIDER}/scripted`, `${PROVIDER}/quick`],
       packages: [],
-      cacheWarming: "off",
+      cacheWarming: options.cost ? "streaming" : "off",
       // Small chats still have something to summarize.
       compaction: { keepRecentTokens: 1 },
     }),
@@ -51,7 +56,7 @@ async function seedScriptedAnthropic(
     input: ["text"],
     contextWindow: 1_000_000,
     maxTokens: 4096,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    cost: options.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     promptCache,
   });
   await writeFile(
@@ -339,6 +344,56 @@ test("a large chat with a cold cache offers Compact first and keeps the draft", 
     await expect.poll(() => showsCompaction(window)).toBe(true);
     await expect(notice).toBeHidden();
     await expect(composer).toHaveValue("my next question");
+  } finally {
+    await harness.close();
+    await server.close();
+  }
+});
+
+test("an open idle chat is kept warm until its keep-alive window ends", async () => {
+  test.setTimeout(150_000);
+  const server = await startScriptedAnthropicServer((request) => reply(request));
+  const userDataDir = await makeUserDataDir();
+  const workspacePath = await makeWorkspace("prompt-cache-keep-alive");
+  const agentDir = await seedScriptedAnthropic(userDataDir, server, {
+    model: "scripted",
+    // Opus 5.5 prices: a 250k miss costs far more than a refresh, so pi's economics warm.
+    cost: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+    promptCache: {
+      retention: "long",
+      keepAliveMinutes: 1,
+      idleCompaction: false,
+      idleCompactionTokens: 200_000,
+    },
+  });
+  const harness = await launchDesktop(userDataDir, {
+    agentDir,
+    initialWorkspaces: [workspacePath],
+    scrubProviderEnv: true,
+    testMode: "background",
+  });
+  try {
+    const window = await harness.firstWindow();
+    await startThread(window, server, "a big chat");
+    const touch = sessionRequests(server, "a big chat").at(-1)?.receivedAt ?? 0;
+    const warms = () => server.requests.filter((request) => request.body.max_tokens === 1);
+    // pi's 40 s entry is refreshed at 30 s although the run has ended: pi's default
+    // ("streaming") stops warming when a run settles, and its idle mode would stop a real
+    // 1-hour entry at once (its 54-minute refresh is past pi's 30-minute idle cap).
+    await expect.poll(() => warms().length, { timeout: 45_000 }).toBe(1);
+    const firstWarm = warms()[0];
+    expect((firstWarm?.receivedAt ?? 0) - touch).toBeGreaterThan(25_000);
+    expect(cacheControls(firstWarm?.body).every((control) => control.ttl === "1h")).toBe(true);
+    // The refresh counts in the thread's usage, as pi records it.
+    await expect
+      .poll(async () => {
+        const usage = Object.values((await getDesktopState(window)).sessionUsageBySession)[0];
+        return usage?.totals.cacheRead ?? 0;
+      })
+      .toBeGreaterThanOrEqual(500_000);
+    // The next refresh point (60 s) is at the end of the 1-minute window: no more refreshes.
+    await expect.poll(() => Date.now() - touch, { timeout: 60_000 }).toBeGreaterThan(70_000);
+    expect(warms()).toHaveLength(1);
   } finally {
     await harness.close();
     await server.close();
