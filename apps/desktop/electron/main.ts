@@ -1200,6 +1200,7 @@ app
       getWindow: () => mainWindow,
       shouldKeepSessionDialogs: (sessionRef) =>
         windowOwner?.isSessionVisibleInAnotherWindow(sessionRef) ?? false,
+      isSessionOpen: (sessionRef) => windowOwner?.isSessionOpenInAnyWindow(sessionRef) ?? false,
       driverOptions,
       generateThreadTitleOverride: async (workspace, options) =>
         generateThreadTitleOverride?.(workspace, options),

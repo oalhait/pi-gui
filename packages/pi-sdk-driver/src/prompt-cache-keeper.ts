@@ -93,7 +93,11 @@ export class PromptCacheKeeper {
         return this.heldOverSettle;
       },
     });
-    this.unsubscribeHost = deps.host.subscribe?.(() => this.plan());
+    this.unsubscribeHost = deps.host.subscribe?.(() => {
+      this.plan();
+      // The tier shown may have changed even when the plan did not.
+      this.deps.onChanged();
+    });
   }
 
   /** Tier the next request asks for. */

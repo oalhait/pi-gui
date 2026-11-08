@@ -1,6 +1,10 @@
 import { JsonCatalogStore } from "@pi-gui/catalogs/node";
 import { sessionKey } from "@pi-gui/session-driver";
-import type { ExtensionFlagValues, SessionSchemaInfo } from "@pi-gui/session-driver";
+import type {
+  ExtensionFlagValues,
+  PromptCacheSettings,
+  SessionSchemaInfo,
+} from "@pi-gui/session-driver";
 import type { BrowserWindow } from "electron";
 import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
@@ -97,6 +101,10 @@ import {
 import { AttachmentStore } from "../persistence/attachment-store";
 import { readRunSettings, writeRunSettings } from "../persistence/run-settings-store";
 import {
+  readPromptCacheSettings,
+  writePromptCacheSettings,
+} from "../persistence/prompt-cache-settings-store";
+import {
   type PendingRuntimeCommandExecution,
   getLearnedCommandCompatibility,
   pruneCompatibilityForRuntimeSnapshot,
@@ -192,6 +200,8 @@ export interface DesktopAppStoreOptions {
   readonly initialWorkspacePaths: readonly string[];
   readonly getWindow?: () => BrowserWindow | null;
   readonly shouldKeepSessionDialogs?: (sessionRef: SessionRef) => boolean;
+  /** Whether a chat is shown in some window; only those are kept warm while idle. */
+  readonly isSessionOpen?: (sessionRef: SessionRef) => boolean;
   readonly driverOptions?: Pick<
     PiSdkDriverConfig,
     | "builtinExtensions"
@@ -309,6 +319,8 @@ export class DesktopAppStore {
   private readonly disabledBuiltinExtensions = new Set<string>();
   /** Flag values last chosen in New thread, by root workspace: the next thread's defaults. */
   private readonly extensionFlagsByWorkspace = new Map<string, ExtensionFlagValues>();
+  /** Sessions' prompt-cache keepers, told when the cache settings change. */
+  private readonly promptCacheListeners = new Set<() => void>();
 
   constructor(options: DesktopAppStoreOptions) {
     const catalogFilePath = join(options.userDataDir, "catalogs.json");
@@ -322,6 +334,17 @@ export class DesktopAppStore {
         (() => this.state.modelStallTimeoutSeconds * 1000),
       extensionFlagValuesForSession: (sessionRef) =>
         this.sessionState.extensionFlagsBySession.get(sessionKey(sessionRef)),
+      promptCache: {
+        settings: () => this.state.promptCacheSettings,
+        presence: (sessionRef) => {
+          if (this.findSessionRecord(sessionRef)?.archivedAt) return "archived";
+          return options.isSessionOpen?.(sessionRef) === false ? "background" : "open";
+        },
+        subscribe: (listener) => {
+          this.promptCacheListeners.add(listener);
+          return () => this.promptCacheListeners.delete(listener);
+        },
+      },
       ...(options.generateThreadTitleOverride
         ? { generateThreadTitleOverride: options.generateThreadTitleOverride }
         : {}),
@@ -1629,6 +1652,21 @@ export class DesktopAppStore {
     return this.emit();
   }
 
+  async setPromptCacheSettings(settings: Partial<PromptCacheSettings>): Promise<DesktopAppState> {
+    await this.initialize();
+    const next: PromptCacheSettings = { ...this.state.promptCacheSettings, ...settings };
+    await writePromptCacheSettings(this.userDataDir, next);
+    this.state = {
+      ...this.state,
+      promptCacheSettings: next,
+      lastError: undefined,
+      revision: this.state.revision + 1,
+    };
+    // Requests read the tier as they are sent; idle chats plan keep-alive and compaction again.
+    for (const listener of this.promptCacheListeners) listener();
+    return this.emit();
+  }
+
   async setEnableTransparency(enabled: boolean): Promise<DesktopAppState> {
     await this.initialize();
     if (this.state.enableTransparency === enabled) {
@@ -2302,6 +2340,11 @@ export class DesktopAppStore {
       this.emit();
       return;
     }
+    // Before any session loads, so its first request asks for the saved cache lifetime.
+    this.state = {
+      ...this.state,
+      promptCacheSettings: await readPromptCacheSettings(this.userDataDir),
+    };
     try {
       const skippedSavedAttachments = await this.validatePersistedAttachments();
       if (skippedSavedAttachments > 0) {

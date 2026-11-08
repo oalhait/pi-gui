@@ -6,7 +6,7 @@ import type {
   BrowserPanelState,
   BrowserPanelEvent,
 } from "./browser";
-import type { ProviderUsage } from "@pi-gui/session-driver";
+import type { PromptCacheSettings, ProviderUsage } from "@pi-gui/session-driver";
 import type {
   ExtensionViewOpenFile,
   DesktopExtensionViewInfo,
@@ -210,6 +210,7 @@ export const desktopIpc = {
   setNotificationPreferences: "pi-gui:set-notification-preferences",
   setIntegratedTerminalShell: "pi-gui:set-integrated-terminal-shell",
   setModelStallTimeout: "pi-gui:set-model-stall-timeout",
+  setPromptCacheSettings: "pi-gui:set-prompt-cache-settings",
   setEnableTransparency: "pi-gui:set-enable-transparency",
   terminalEnsurePanel: "pi-gui:terminal-ensure-panel",
   terminalGetPanel: "pi-gui:terminal-get-panel",
@@ -922,6 +923,7 @@ export interface PiDesktopApi {
   ): Promise<DesktopAppState>;
   setIntegratedTerminalShell(shell: string): Promise<DesktopAppState>;
   setModelStallTimeout(seconds: number): Promise<DesktopAppState>;
+  setPromptCacheSettings(settings: Partial<PromptCacheSettings>): Promise<DesktopAppState>;
   setEnableTransparency(enabled: boolean): Promise<DesktopAppState>;
   setThemePresetId(presetId: ThemePresetId): Promise<DesktopAppState>;
   ensureTerminalPanel(

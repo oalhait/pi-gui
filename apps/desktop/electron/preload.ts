@@ -6,7 +6,7 @@ import type {
   BrowserPanelState,
   BrowserPanelEvent,
 } from "../contracts/browser";
-import type { ProviderUsage } from "@pi-gui/session-driver";
+import type { PromptCacheSettings, ProviderUsage } from "@pi-gui/session-driver";
 import type {
   ExtensionViewOpenFile,
   DesktopExtensionViewInfo,
@@ -502,6 +502,8 @@ contextBridge.exposeInMainWorld("piApp", {
     ) as Promise<DesktopAppState>,
   setModelStallTimeout: (seconds: number) =>
     ipcRenderer.invoke(desktopIpc.setModelStallTimeout, seconds) as Promise<DesktopAppState>,
+  setPromptCacheSettings: (settings: Partial<PromptCacheSettings>) =>
+    ipcRenderer.invoke(desktopIpc.setPromptCacheSettings, settings) as Promise<DesktopAppState>,
   setEnableTransparency: (enabled: boolean) =>
     ipcRenderer.invoke(desktopIpc.setEnableTransparency, enabled) as Promise<DesktopAppState>,
   setThemePresetId: (presetId: ThemePresetId) =>

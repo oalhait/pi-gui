@@ -226,6 +226,22 @@ export class WindowOwner {
     return false;
   }
 
+  /** The chat is selected in some window, even one minimized or behind others. */
+  isSessionOpenInAnyWindow(sessionRef: SessionRef): boolean {
+    for (const window of this.windows) {
+      if (window.isDestroyed()) continue;
+      const view = this.views.get(window.webContents.id);
+      if (
+        view?.activeView === "threads" &&
+        view.selectedWorkspaceId === sessionRef.workspaceId &&
+        view.selectedSessionId === sessionRef.sessionId
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   activate(window: BrowserWindow): void {
     if (!this.windows.has(window) || window.isDestroyed()) {
       return;

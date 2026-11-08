@@ -11,7 +11,8 @@ import type {
   RuntimeCommandRecord,
   RuntimeSnapshot,
 } from "@pi-gui/session-driver/runtime-types";
-import type { SessionSchemaInfo } from "@pi-gui/session-driver";
+import type { PromptCacheSettings, SessionSchemaInfo } from "@pi-gui/session-driver";
+import { DEFAULT_PROMPT_CACHE_SETTINGS } from "@pi-gui/session-driver";
 export type { SessionSchemaInfo } from "@pi-gui/session-driver";
 export type SessionStatus = "idle" | "running" | "failed";
 export type { SessionRole, TimelineToolCall, TranscriptMessage } from "./timeline-types";
@@ -519,6 +520,8 @@ export interface DesktopAppState {
    * retries it once; 0 turns that off.
    */
   readonly modelStallTimeoutSeconds: number;
+  /** How pi-gui manages provider prompt caches: lifetime, idle keep-alive, idle compaction. */
+  readonly promptCacheSettings: PromptCacheSettings;
   readonly lastViewedAtBySession: Readonly<Record<string, string>>;
   readonly lastInteractedAtBySession: Readonly<Record<string, string>>;
   readonly pinnedAtBySession: Readonly<Record<string, string>>;
@@ -578,6 +581,7 @@ export function createEmptyDesktopAppState(): DesktopAppState {
     },
     integratedTerminalShell: "",
     modelStallTimeoutSeconds: 120,
+    promptCacheSettings: DEFAULT_PROMPT_CACHE_SETTINGS,
     lastViewedAtBySession: {},
     lastInteractedAtBySession: {},
     pinnedAtBySession: {},

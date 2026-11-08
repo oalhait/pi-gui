@@ -71,6 +71,7 @@ import {
   expectExtensionActionRequest,
 } from "./request-validation";
 import { runExtensionAction, type AppOperationHost } from "../extensions/app-operations";
+import { decodePromptCacheSettingsUpdate } from "../persistence/prompt-cache-settings-store";
 
 type StateOwner = Pick<
   DesktopAppStore,
@@ -171,6 +172,7 @@ type SettingsOwner = Pick<
   | "setNotificationPreferences"
   | "setIntegratedTerminalShell"
   | "setModelStallTimeout"
+  | "setPromptCacheSettings"
   | "setEnableTransparency"
   | "getSkillFilePath"
   | "getExtensionFilePath"
@@ -704,6 +706,11 @@ export function registerDesktopIpc({
   );
   ipcMain.handle(desktopIpc.setModelStallTimeout, (event, rawSeconds: unknown) =>
     run(event, () => owners.settings.setModelStallTimeout(expectStallSeconds(rawSeconds))),
+  );
+  ipcMain.handle(desktopIpc.setPromptCacheSettings, (event, rawSettings: unknown) =>
+    run(event, () =>
+      owners.settings.setPromptCacheSettings(decodePromptCacheSettingsUpdate(rawSettings)),
+    ),
   );
   ipcMain.handle(desktopIpc.setEnableTransparency, async (event, rawEnabled: unknown) => {
     const window = senderWindow(windows, event);
