@@ -46,7 +46,7 @@ export async function startScriptedAnthropicServer(
     request.on("data", (chunk: Buffer) => {
       raw += chunk.toString("utf8");
     });
-    request.on("end", async () => {
+    const respond = async () => {
       const body = JSON.parse(raw || "{}") as ScriptedAnthropicRequest["body"];
       const lastUser = [...(body.messages ?? [])].reverse().find((m) => m.role === "user");
       const scripted: ScriptedAnthropicRequest = {
@@ -97,6 +97,12 @@ export async function startScriptedAnthropicServer(
       });
       send("message_stop", { type: "message_stop" });
       response.end();
+    };
+    request.on("end", () => {
+      respond().catch((error: unknown) => {
+        console.error("[scripted-anthropic-server]", error);
+        response.destroy();
+      });
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -111,12 +117,12 @@ export async function startScriptedAnthropicServer(
 function contentText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
-  return content
-    .map((block) =>
-      block && typeof block === "object" && "text" in block && typeof block.text === "string"
-        ? block.text
-        : "",
-    )
+  return (content as unknown[])
+    .map((block) => {
+      if (!block || typeof block !== "object") return "";
+      const text = (block as { text?: unknown }).text;
+      return typeof text === "string" ? text : "";
+    })
     .join("");
 }
 

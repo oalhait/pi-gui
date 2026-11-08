@@ -135,7 +135,7 @@ function fakeTouch(touch: { at: number }, at: number): void {
   touch.at = at;
 }
 
-test("every session request asks for the chosen retention tier", () => {
+await test("every session request asks for the chosen retention tier", () => {
   const { keeper, session, requests, state } = makeKeeper({});
   session.agent.streamFunction({}, {}, { sessionId: "s" });
   // auto + Anthropic subscription → Extended.
@@ -151,7 +151,7 @@ test("every session request asks for the chosen retention tier", () => {
   keeper.dispose();
 });
 
-test("an idle chat above the threshold compacts 5 seconds before the refresh point", async () => {
+await test("an idle chat above the threshold compacts 5 seconds before the refresh point", async () => {
   const { keeper, timers, state } = makeKeeper({
     settings: { keepAliveMinutes: 0, retention: "long" },
   });
@@ -165,7 +165,7 @@ test("an idle chat above the threshold compacts 5 seconds before the refresh poi
   keeper.dispose();
 });
 
-test("no idle compaction below the threshold or when switched off", () => {
+await test("no idle compaction below the threshold or when switched off", () => {
   const small = makeKeeper({ contextTokens: 150_000, settings: { keepAliveMinutes: 0 } });
   small.keeper.plan();
   assert.equal(small.keeper.state().idleCompactionAt, undefined);
@@ -176,7 +176,7 @@ test("no idle compaction below the threshold or when switched off", () => {
   off.keeper.dispose();
 });
 
-test("a chat that became busy or got a queued message is not compacted", async () => {
+await test("a chat that became busy or got a queued message is not compacted", async () => {
   const { keeper, timers, state } = makeKeeper({
     settings: { keepAliveMinutes: 0, retention: "long" },
   });
@@ -191,7 +191,7 @@ test("a chat that became busy or got a queued message is not compacted", async (
   keeper.dispose();
 });
 
-test("keep-alive holds pi's refresh over the settle and stops at the window's end", async () => {
+await test("keep-alive holds pi's refresh over the settle and stops at the window's end", async () => {
   const { keeper, warmer, timers, state, session, touch } = makeKeeper({
     settings: { retention: "long", keepAliveMinutes: 1 },
   });
@@ -220,7 +220,7 @@ test("keep-alive holds pi's refresh over the settle and stops at the window's en
   keeper.dispose();
 });
 
-test("only chats open in a window are kept warm", async () => {
+await test("only chats open in a window are kept warm", async () => {
   const { keeper, warmer, session, state } = makeKeeper({ presence: "background" });
   session.agent.streamFunction({}, {}, { sessionId: "s" });
   (session._cacheWarmer as FakeWarmer).onAgentSettled();

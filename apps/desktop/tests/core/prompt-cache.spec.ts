@@ -167,10 +167,13 @@ test("the cache lifetime setting persists and changes the outgoing request", asy
     await expect(lifetime).toHaveValue("auto");
     await lifetime.selectOption("long");
     await expect
-      .poll(async () =>
-        JSON.parse(
-          await readFile(join(userDataDir, "prompt-cache-settings.json"), "utf8").catch(() => "{}"),
-        ),
+      .poll(
+        async () =>
+          JSON.parse(
+            await readFile(join(userDataDir, "prompt-cache-settings.json"), "utf8").catch(
+              () => "{}",
+            ),
+          ) as unknown,
       )
       .toMatchObject({ version: 1, retention: "long" });
     // The next request asks for the 1-hour tier, without a restart.

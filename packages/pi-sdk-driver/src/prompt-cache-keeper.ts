@@ -175,7 +175,11 @@ export class PromptCacheKeeper {
       if (at !== undefined) {
         this.idleCompactionAt = at;
         this.compactionTimer = this.timers.setTimeout(
-          () => void this.fireCompaction(),
+          () => {
+            this.fireCompaction().catch((error: unknown) =>
+              console.warn("[pi-sdk-driver] idle compaction failed", error),
+            );
+          },
           Math.max(0, at - this.timers.now()),
         );
       }

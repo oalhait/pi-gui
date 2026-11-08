@@ -246,7 +246,10 @@ export function createConversationOwner(store: ConversationOwnerHost): Conversat
     submitComposer: (sessionRef, text, options) => submitComposer(store, sessionRef, text, options),
     compactSessionKeepingDraft: async (sessionRef) => {
       if (!sessionRef) throw new Error("Select a thread to compact.");
-      void compactSessionContext(store, sessionRef, "Compacting session context…");
+      // Errors show on the session; this never rejects.
+      compactSessionContext(store, sessionRef, "Compacting session context…").catch(
+        (error: unknown) => console.error("[main] compaction failed", error),
+      );
       return store.emit();
     },
     compactIdleSession: (sessionRef) =>

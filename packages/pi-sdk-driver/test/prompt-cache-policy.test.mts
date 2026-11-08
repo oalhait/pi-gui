@@ -14,7 +14,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const settings: PromptCacheSettings = DEFAULT_PROMPT_CACHE_SETTINGS;
 
-test("auto retention is Extended only for Anthropic subscription sign-ins", () => {
+await test("auto retention is Extended only for Anthropic subscription sign-ins", () => {
   const auto = { retention: "auto" } as const;
   assert.equal(
     resolveRequestRetention(auto, { provider: "anthropic", subscription: true }),
@@ -48,14 +48,14 @@ test("auto retention is Extended only for Anthropic subscription sign-ins", () =
   );
 });
 
-test("pi's refresh point is 90% of the lifetime with a 10 second margin", () => {
+await test("pi's refresh point is 90% of the lifetime with a 10 second margin", () => {
   assert.equal(warmDelayMs(HOUR), 54 * MIN);
   assert.equal(warmDelayMs(5 * MIN), 270_000);
   assert.equal(warmDelayMs(20_000), 10_000);
   assert.equal(warmDelayMs(10_000), undefined);
 });
 
-test("keep-alive warms an open chat inside its window when pi's economics say so", () => {
+await test("keep-alive warms an open chat inside its window when pi's economics say so", () => {
   const base = {
     now: 0,
     settings,
@@ -91,7 +91,7 @@ test("keep-alive warms an open chat inside its window when pi's economics say so
   );
 });
 
-test("a 5-minute cache is kept warm for at most 30 idle minutes", () => {
+await test("a 5-minute cache is kept warm for at most 30 idle minutes", () => {
   const input = {
     settings,
     tier: "short" as const,
@@ -103,7 +103,7 @@ test("a 5-minute cache is kept warm for at most 30 idle minutes", () => {
   assert.equal(keepAliveUntil({ ...input, presence: "background" }), undefined);
 });
 
-test("idle compaction goes 5 seconds before the refresh that will not happen", () => {
+await test("idle compaction goes 5 seconds before the refresh that will not happen", () => {
   const base = {
     now: 1_000,
     settings,
@@ -133,7 +133,7 @@ test("idle compaction goes 5 seconds before the refresh that will not happen", (
   assert.equal(planIdleCompaction({ ...base, ttlMs: undefined }), undefined);
 });
 
-test("cold reasons name what changed, then expiry", () => {
+await test("cold reasons name what changed, then expiry", () => {
   const base = {
     now: 0,
     eventsSinceTouch: [],

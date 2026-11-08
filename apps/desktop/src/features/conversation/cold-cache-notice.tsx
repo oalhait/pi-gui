@@ -47,11 +47,16 @@ export function ColdCacheNotice({
         disabled={compacting}
         type="button"
         onClick={() => {
+          const api = window.piApp;
+          if (!api) return;
           setCompacting(true);
-          void window.piApp
-            ?.compactSession()
-            .catch((error: unknown) => console.error("[renderer] compactSession failed", error))
-            .finally(() => setCompacting(false));
+          api.compactSession().then(
+            () => setCompacting(false),
+            (error: unknown) => {
+              console.error("[renderer] compactSession failed", error);
+              setCompacting(false);
+            },
+          );
         }}
       >
         Compact first
