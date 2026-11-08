@@ -161,7 +161,7 @@ test("the cache lifetime setting persists and changes the outgoing request", asy
   let harness = await launch();
   try {
     let window = await harness.firstWindow();
-    // Auto on a provider without a Claude subscription: Standard, no ttl.
+    // Standard by default: no ttl, so Anthropic's 5-minute lifetime.
     await startThread(window, server, "first message");
     const first = sessionRequests(server, "first message").at(-1);
     expect(cacheControls(first?.body).length).toBeGreaterThan(0);
@@ -169,7 +169,7 @@ test("the cache lifetime setting persists and changes the outgoing request", asy
 
     await openModelsSettings(window);
     const lifetime = window.getByLabel("Prompt cache lifetime", { exact: true });
-    await expect(lifetime).toHaveValue("auto");
+    await expect(lifetime).toHaveValue("short");
     await lifetime.selectOption("long");
     await expect
       .poll(
@@ -394,6 +394,48 @@ test("an open idle chat is kept warm until its keep-alive window ends", async ()
     // The next refresh point (60 s) is at the end of the 1-minute window: no more refreshes.
     await expect.poll(() => Date.now() - touch, { timeout: 60_000 }).toBeGreaterThan(70_000);
     expect(warms()).toHaveLength(1);
+  } finally {
+    await harness.close();
+    await server.close();
+  }
+});
+
+test("with the default Standard lifetime, an open idle chat is refreshed every 0.9 lifetimes until the window ends", async () => {
+  test.setTimeout(150_000);
+  const server = await startScriptedAnthropicServer((request) => reply(request));
+  const userDataDir = await makeUserDataDir();
+  const workspacePath = await makeWorkspace("prompt-cache-keep-alive-standard");
+  const agentDir = await seedScriptedAnthropic(userDataDir, server, {
+    model: "scripted",
+    cost: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+    promptCache: {
+      retention: "short",
+      keepAliveMinutes: 1,
+      idleCompaction: false,
+      idleCompactionTokens: 200_000,
+    },
+  });
+  const harness = await launchDesktop(userDataDir, {
+    agentDir,
+    initialWorkspaces: [workspacePath],
+    scrubProviderEnv: true,
+    testMode: "background",
+  });
+  try {
+    const window = await harness.firstWindow();
+    await startThread(window, server, "a big chat");
+    const touch = sessionRequests(server, "a big chat").at(-1)?.receivedAt ?? 0;
+    const warms = () => server.requests.filter((request) => request.body.max_tokens === 1);
+    // The 20 s entry is refreshed every 10 s while inside the 1-minute window, then no more.
+    await expect.poll(() => Date.now() - touch, { timeout: 90_000 }).toBeGreaterThan(75_000);
+    expect(warms().length).toBeGreaterThanOrEqual(4);
+    expect(warms().length).toBeLessThanOrEqual(6);
+    expect(warms().every((request) => request.receivedAt - touch < 62_000)).toBe(true);
+    expect(
+      warms().every((request) =>
+        cacheControls(request.body).every((control) => control.ttl === undefined),
+      ),
+    ).toBe(true);
   } finally {
     await harness.close();
     await server.close();

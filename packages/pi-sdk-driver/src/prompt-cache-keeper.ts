@@ -5,7 +5,6 @@ import {
   keepAliveDecision,
   keepAliveUntil,
   planIdleCompaction,
-  resolveRequestRetention,
   type SessionPresence,
 } from "./prompt-cache-policy.js";
 import { REQUEST_TIMING_CUSTOM_TYPE, type RequestTimingData } from "./request-timing.js";
@@ -107,13 +106,7 @@ export class PromptCacheKeeper {
 
   /** Tier the next request asks for. */
   nextTier(): PromptCacheTier {
-    const model = this.deps.session.model;
-    if (!model) return "short";
-    return resolveRequestRetention(this.deps.host.settings(), {
-      provider: model.provider,
-      subscription: this.isSubscription(model.provider),
-      envRetention: process.env.PI_CACHE_RETENTION,
-    });
+    return this.deps.host.settings().retention;
   }
 
   state(): PromptCacheKeeperState {
@@ -276,14 +269,6 @@ export class PromptCacheKeeper {
       return this.deps.host.presence(this.deps.sessionRef());
     } catch {
       return "background";
-    }
-  }
-
-  private isSubscription(provider: string): boolean {
-    try {
-      return this.deps.session.modelRuntime.isUsingSubscription(provider);
-    } catch {
-      return false;
     }
   }
 

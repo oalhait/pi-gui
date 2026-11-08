@@ -31,7 +31,6 @@ export function SettingsPromptCacheGroup({
         <SettingsSelect
           label={t("settings.promptCache.lifetime.title")}
           options={[
-            { value: "auto", label: t("settings.promptCache.lifetime.auto") },
             { value: "short", label: t("settings.promptCache.lifetime.short") },
             { value: "long", label: t("settings.promptCache.lifetime.long") },
           ]}

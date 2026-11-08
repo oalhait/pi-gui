@@ -15,7 +15,7 @@ test("prompt cache settings default when missing and round-trip through their ow
   const userData = await mkdtemp(join(tmpdir(), "prompt-cache-settings-"));
   expect(await readPromptCacheSettings(userData)).toEqual(DEFAULT_PROMPT_CACHE_SETTINGS);
   expect(DEFAULT_PROMPT_CACHE_SETTINGS).toEqual({
-    retention: "auto",
+    retention: "short",
     keepAliveMinutes: 120,
     idleCompaction: true,
     idleCompactionTokens: 200_000,
@@ -50,6 +50,7 @@ test("renderer updates are validated field by field", () => {
     idleCompaction: true,
   });
   expect(() => decodePromptCacheSettingsUpdate({ retention: "1h" })).toThrow();
+  expect(() => decodePromptCacheSettingsUpdate({ retention: "auto" })).toThrow();
   expect(() => decodePromptCacheSettingsUpdate({ keepAliveMinutes: -1 })).toThrow();
   expect(() => decodePromptCacheSettingsUpdate({ idleCompactionTokens: 10 })).toThrow();
   expect(() => decodePromptCacheSettingsUpdate({ cacheWarming: "idle" })).toThrow();

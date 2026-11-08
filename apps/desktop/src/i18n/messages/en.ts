@@ -222,13 +222,12 @@ export const en = {
     "Providers keep the start of a chat cached for a while, so the next message only pays for what is new. A message after the cache expires re-reads the whole chat: slower, and on large chats much more expensive.",
   "settings.promptCache.lifetime.title": "Prompt cache lifetime",
   "settings.promptCache.lifetime.description":
-    "Extended keeps Anthropic caches for 1 hour instead of 5 minutes. Writing to the 1-hour cache costs 2× the input price instead of 1.25×; reading it costs 0.1× either way, so Extended pays off when you often reply after more than 5 minutes. Auto uses Extended for Claude subscription sign-ins and Standard otherwise.",
-  "settings.promptCache.lifetime.auto": "Auto",
+    "How long Anthropic keeps a chat's cache: Standard 5 minutes, Extended 1 hour. Extended makes every cache write cost 2× the input price instead of 1.25×, on every message; reading the cache costs 0.1× either way. On its own that extra cost eats most of what it saves when you reply after 5–60 minutes. It pays off together with keeping open chats warm, where one refresh an hour keeps a chat cached.",
   "settings.promptCache.lifetime.short": "Standard (5 min)",
   "settings.promptCache.lifetime.long": "Extended (1 hour)",
   "settings.promptCache.keepAlive.title": "Keep open chats warm",
   "settings.promptCache.keepAlive.description":
-    "While a chat is open in a window and idle, refresh its cache just before it expires, for this long after your last message. Each refresh re-reads the chat at the cache-read price, and only when that is likely to save more than it costs. Standard caches are kept warm for at most 30 minutes.",
+    "While a chat is open in a window and idle, refresh its cache just before it expires, for this long after your last message, so your next message reads the chat at the cache price instead of rewriting it. A refresh re-reads the chat at the cache-read price and is sent only when it is likely to save more than it costs. Standard caches need a refresh every 4.5 minutes, so they are kept warm for at most 30 minutes; Extended caches need one an hour.",
   "settings.promptCache.keepAlive.off": "Off",
   "settings.promptCache.keepAlive.minutes": "{minutes} min",
   "settings.promptCache.keepAlive.hours": "{hours} h",

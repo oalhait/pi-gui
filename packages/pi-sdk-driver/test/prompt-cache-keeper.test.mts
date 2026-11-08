@@ -138,7 +138,10 @@ function fakeTouch(touch: { at: number }, at: number): void {
 await test("every session request asks for the chosen retention tier", () => {
   const { keeper, session, requests, state } = makeKeeper({});
   session.agent.streamFunction({}, {}, { sessionId: "s" });
-  // auto + Anthropic subscription → Extended.
+  // Standard by default, also on a Claude subscription.
+  assert.deepEqual(requests.at(-1), { sessionId: "s", cacheRetention: "short" });
+  state.settings = { ...state.settings, retention: "long" };
+  session.agent.streamFunction({}, {}, { sessionId: "s" });
   assert.deepEqual(requests.at(-1), { sessionId: "s", cacheRetention: "long" });
   state.settings = { ...state.settings, retention: "short" };
   session.agent.streamFunction({}, {}, { sessionId: "s" });

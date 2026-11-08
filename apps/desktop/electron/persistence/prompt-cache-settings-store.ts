@@ -28,7 +28,7 @@ interface PersistedPromptCacheSettings extends PromptCacheSettings {
 }
 
 export function isValidRetention(value: unknown): value is PromptCacheSettings["retention"] {
-  return value === "auto" || value === "short" || value === "long";
+  return value === "short" || value === "long";
 }
 
 export function isValidKeepAliveMinutes(value: unknown): value is number {

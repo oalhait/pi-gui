@@ -22,28 +22,6 @@ export const IDLE_COMPACTION_LEAD_MS = 5_000;
 /** Never start an idle compaction this close to expiry: the summary request would race it. */
 export const IDLE_COMPACTION_EXPIRY_MARGIN_MS = 2_000;
 
-export interface RetentionContext {
-  readonly provider: string;
-  /** The provider bills through a subscription (an OAuth sign-in such as Claude Pro/Max). */
-  readonly subscription: boolean;
-  /** `PI_CACHE_RETENTION`, pi's documented process-wide override. */
-  readonly envRetention?: string | undefined;
-}
-
-/**
- * The retention tier a request asks for. "auto" follows Claude Code and oh-my-pi: Anthropic
- * subscription seats get the 1-hour tier, since their gaps between messages are often longer
- * than 5 minutes; everything else keeps pi's default, including `PI_CACHE_RETENTION=long`.
- */
-export function resolveRequestRetention(
-  settings: Pick<PromptCacheSettings, "retention">,
-  context: RetentionContext,
-): PromptCacheTier {
-  if (settings.retention !== "auto") return settings.retention;
-  if (context.provider === "anthropic" && context.subscription) return "long";
-  return context.envRetention === "long" ? "long" : "short";
-}
-
 /** pi's refresh point: 90% of the lifetime, at least 10 seconds before expiry (cache-warmer.js). */
 export function warmDelayMs(ttlMs: number): number | undefined {
   if (ttlMs <= 10_000) return undefined;

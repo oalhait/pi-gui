@@ -58,11 +58,12 @@ export type PromptCacheColdReason =
 /** How pi-gui manages provider prompt caches. Saved by the desktop app, read per request. */
 export interface PromptCacheSettings {
   /**
-   * "auto": Extended (1 hour) for Anthropic subscription sign-ins, Standard otherwise.
-   * "short": the provider's standard lifetime (5 minutes on Anthropic).
-   * "long": the extended lifetime where supported (1 hour on Anthropic).
+   * "short" (default): the provider's standard lifetime, 5 minutes on Anthropic.
+   * "long": the extended lifetime where supported, 1 hour on Anthropic. Every cache write costs
+   * 2x input instead of 1.25x, so on its own it saves little; it pays off with keep-alive.
+   * Overrides pi's process-wide `PI_CACHE_RETENTION` for chat requests.
    */
-  readonly retention: "auto" | PromptCacheTier;
+  readonly retention: PromptCacheTier;
   /**
    * Keep an open, idle chat's cache warm for this many minutes after its last message.
    * 0 turns keep-alive off. Standard (5 minute) caches are kept warm for at most 30 minutes.
@@ -74,7 +75,7 @@ export interface PromptCacheSettings {
 }
 
 export const DEFAULT_PROMPT_CACHE_SETTINGS: PromptCacheSettings = {
-  retention: "auto",
+  retention: "short",
   keepAliveMinutes: 120,
   idleCompaction: true,
   idleCompactionTokens: 200_000,

@@ -6,47 +6,12 @@ import {
   keepAliveDecision,
   keepAliveUntil,
   planIdleCompaction,
-  resolveRequestRetention,
   warmDelayMs,
 } from "../dist/prompt-cache-policy.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const settings: PromptCacheSettings = DEFAULT_PROMPT_CACHE_SETTINGS;
-
-await test("auto retention is Extended only for Anthropic subscription sign-ins", () => {
-  const auto = { retention: "auto" } as const;
-  assert.equal(
-    resolveRequestRetention(auto, { provider: "anthropic", subscription: true }),
-    "long",
-  );
-  assert.equal(
-    resolveRequestRetention(auto, { provider: "anthropic", subscription: false }),
-    "short",
-  );
-  assert.equal(resolveRequestRetention(auto, { provider: "openai", subscription: true }), "short");
-  // pi's own PI_CACHE_RETENTION still applies under auto.
-  assert.equal(
-    resolveRequestRetention(auto, {
-      provider: "openai",
-      subscription: false,
-      envRetention: "long",
-    }),
-    "long",
-  );
-  // An explicit choice overrides both.
-  assert.equal(
-    resolveRequestRetention(
-      { retention: "short" },
-      { provider: "anthropic", subscription: true, envRetention: "long" },
-    ),
-    "short",
-  );
-  assert.equal(
-    resolveRequestRetention({ retention: "long" }, { provider: "openai", subscription: false }),
-    "long",
-  );
-});
 
 await test("pi's refresh point is 90% of the lifetime with a 10 second margin", () => {
   assert.equal(warmDelayMs(HOUR), 54 * MIN);

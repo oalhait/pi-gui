@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -11,9 +11,9 @@ import {
 } from "../helpers/electron-app";
 
 /**
- * Real Anthropic check for the prompt cache lifetime: with the default Auto setting on a Claude
- * subscription sign-in, requests write 1-hour cache entries, and a message sent more than
- * 5 minutes later still reads the cache. Uses a tiny chat; takes about 7 minutes.
+ * Real Anthropic check for the prompt cache lifetime: with Extended chosen, requests write
+ * 1-hour cache entries, and a message sent more than 5 minutes later still reads the cache.
+ * Uses a tiny chat; takes about 7 minutes.
  *
  * PI_APP_REAL_AUTH=1 PI_APP_REAL_AUTH_SOURCE_DIR=<agent dir with Anthropic OAuth> \
  * PI_GUI_ANTHROPIC_MODEL=claude-sonnet-5-5 (default)
@@ -77,6 +77,17 @@ test("Extended cache writes 1-hour entries and survives a gap over 5 minutes", a
   const userDataDir = await makeUserDataDir();
   const agentDir = join(userDataDir, "agent");
   const workspacePath = await makeWorkspace("prompt-cache-anthropic");
+  // Settings → Models → Prompt cache lifetime: Extended (the default is Standard).
+  await writeFile(
+    join(userDataDir, "prompt-cache-settings.json"),
+    JSON.stringify({
+      version: 1,
+      retention: "long",
+      keepAliveMinutes: 120,
+      idleCompaction: true,
+      idleCompactionTokens: 200_000,
+    }),
+  );
   const harness = await launchDesktop(userDataDir, {
     initialWorkspaces: [workspacePath],
     testMode: "background",
@@ -93,7 +104,7 @@ test("Extended cache writes 1-hour entries and survives a gap over 5 minutes", a
     await waitForIdle(window);
     const [first] = await assistantUsages(agentDir);
     console.log("first reply usage", JSON.stringify(first));
-    // Auto + Claude subscription → Extended: the entry is written with the 1-hour lifetime.
+    // Extended: the entry is written with the 1-hour lifetime.
     expect(first?.cacheWrite ?? 0).toBeGreaterThan(0);
     expect(first?.cacheWrite1h ?? 0).toBe(first?.cacheWrite);
 
