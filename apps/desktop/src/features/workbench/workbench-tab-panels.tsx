@@ -39,6 +39,9 @@ export function FileTabPanel({
       worktree={worktree}
       workspace={workspace}
       onNavigate={(next) => workbench.replaceFileTab(tool.path, next)}
+      onOpenLink={(target) =>
+        workbench.openFileForUser({ workspaceId: workspace.id, path: target })
+      }
     />
   );
 }

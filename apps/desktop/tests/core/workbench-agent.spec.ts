@@ -95,8 +95,10 @@ test("the agent opens browser pages and manages the side pane without desktop pe
       (await run(harness, target, { action: "list" })).tabs.some((tab) => tab.id === firstId),
     ).toBe(false);
     await createNamedThread(window, "Agent pane Bravo");
-    const rejected = await run(harness, target, { action: "open", tool: "browser", url });
-    expect(rejected.error).toContain("Open this chat");
+    // Alpha is off screen now: its agent changes Alpha's own pane, never the one on screen.
+    const background = await run(harness, target, { action: "open", tool: "browser", url });
+    expect(background.error).toBeUndefined();
+    expect(background.note).toContain("not on screen");
     await expect(
       window.getByRole("heading", { name: "Agent pane Bravo", exact: true }),
     ).toBeVisible();
@@ -481,9 +483,14 @@ test("capture returns the browser page itself, read-only, and explains hidden or
     expect(failed.content.some((entry) => entry.type === "image")).toBe(false);
     expect(String(failed.details.note)).toContain("failed to load");
 
-    // Only this chat's pane.
+    // Off screen, this chat's own browser pages can still be captured; Bravo's pane is untouched.
     await createNamedThread(window, "Capture Bravo");
-    expect((await capture(harness, target)).details.error).toContain("Open this chat");
+    const background = await capture(harness, target);
+    // The last page failed to load; its summary says so instead of the tool failing.
+    expect(background.details.tab_id).toMatch(/^browser:/);
+    expect(background.details.visible_to_user).toBe(false);
+    expect(String(background.details.note)).toContain("failed to load");
+    await expect(window.getByTestId("browser-panel")).toHaveCount(0);
   } finally {
     await harness.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -654,7 +661,11 @@ test("read returns a bounded text view of the page from an isolated world", asyn
     expect((await read({ tab_id: tabId })).details).toMatchObject({ visible_to_user: false });
     expect((await run(harness, target, { action: "list" })).visible).toBe(false);
     await createNamedThread(window, "Read Bravo");
-    expect((await read({ tab_id: tabId })).details.error).toContain("Open this chat");
+    const background = (await read({ tab_id: tabId })).details;
+    expect(background.error).toBeUndefined();
+    expect(background).toMatchObject({ visible_to_user: false });
+    expect(JSON.stringify(background)).toContain("Create account");
+    await expect(window.getByTestId("browser-panel")).toHaveCount(0);
   } finally {
     await harness.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -25,7 +25,7 @@ import type { TerminalService } from "../platform/terminal-service";
 import type { ThemeManager } from "../platform/theme-manager";
 import type { WindowOwner } from "../windows/window-owner";
 import type { PendingComposerDraftFlusher } from "../windows/pending-draft-flush";
-import { WorkbenchRequests, type WorkbenchOwner } from "./workbench-requests";
+import type { WorkbenchRequests } from "./workbench-requests";
 import type { DesktopExtensionViewOwner } from "../extensions/extension-view-owner";
 import { registerExtensionViewRequests } from "./extension-view-requests";
 import { registerReviewRequests, type ReviewRequestsOwner } from "./review-requests";
@@ -188,7 +188,8 @@ type SettingsOwner = Pick<
 
 export interface DesktopIpcOwners {
   readonly state: StateOwner;
-  readonly workbench: WorkbenchOwner;
+  /** Main's saved-layout queue; background agents change layouts through it too. */
+  readonly workbench: WorkbenchRequests;
   readonly review: ReviewRequestsOwner;
   readonly extensionViews: DesktopExtensionViewOwner;
   readonly workspace: WorkspaceOwner;
@@ -273,7 +274,7 @@ export function registerDesktopIpc({
   registerReviewRequests(handleMainFrame, owners.review);
   registerRemoteHostRequests(handleMainFrame, capabilities.remoteHosts);
   registerExtensionViewRequests(handleMainFrame, windows, owners.extensionViews);
-  const workbench = new WorkbenchRequests(owners.workbench);
+  const workbench = owners.workbench;
   const workbenchSenders = new WeakSet<Electron.WebContents>();
   const trackWorkbenchSender = (sender: Electron.WebContents) => {
     if (!workbenchSenders.has(sender)) {

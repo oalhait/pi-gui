@@ -31,6 +31,8 @@ export interface WorkbenchAgentState {
   readonly visible: boolean;
   readonly selectedTabId: string | null;
   readonly tabs: readonly { readonly id: string; readonly title: string; readonly url?: string }[];
+  /** Set by main when the chat is not on screen and the action ran on its saved layout. */
+  readonly note?: string;
 }
 export interface WorkbenchCaptureRect {
   readonly x: number;

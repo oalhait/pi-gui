@@ -152,6 +152,8 @@ ipcRenderer.on(desktopIpc.appCommand, (_event, command: PiDesktopCommand) => {
 contextBridge.exposeInMainWorld("piApp", {
   onWorkbenchAgentCancel: (listener: (id: string) => void) =>
     subscribeIpc(desktopIpc.workbenchAgentCancel, listener),
+  onWorkbenchTemplateChanged: (listener: (target: SessionRef) => void) =>
+    subscribeIpc(desktopIpc.workbenchTemplateChanged, listener),
   onWorkbenchAgentRequest: (listener: (request: WorkbenchAgentRequest) => void) =>
     subscribeIpc(desktopIpc.workbenchAgentRequest, listener),
   respondWorkbenchAgentRequest: (response: WorkbenchAgentResponse) =>

@@ -316,11 +316,13 @@ export function useWorkbenchAgent(
             }
           } else if (command.tool === "files" && command.path) {
             const opens = value.fileRefresh;
-            await value.openFile(
-              { workspaceId: request.target.workspaceId, path: command.path },
-              () => checkTarget(request),
-            );
-            const id = toolRefId({ kind: "file", path: command.path });
+            // Main already resolved the agent's path to this chat's tab path.
+            const opened =
+              (await value.openFile(
+                { workspaceId: request.target.workspaceId, path: command.path },
+                () => checkTarget(request),
+              )) ?? command.path;
+            const id = toolRefId({ kind: "file", path: opened });
             await waitFor(
               request,
               (next) =>
@@ -334,7 +336,7 @@ export function useWorkbenchAgent(
             await waitForDom(request, () => {
               const editor = [
                 ...document.querySelectorAll<HTMLElement>('[data-testid="file-editor"]'),
-              ].find((element) => element.dataset.path === command.path);
+              ].find((element) => element.dataset.path === opened);
               return Boolean(
                 editor &&
                 editor.dataset.state !== "loading" &&

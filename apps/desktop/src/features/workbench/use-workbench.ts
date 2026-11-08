@@ -44,6 +44,8 @@ function targetKey(target: SessionRef): string {
 function useWorkbenchLayout({ api, target }: UseWorkbenchOptions) {
   const entries = useRef(new Map<string, WorkbenchEntry>());
   const pendingRestores = useRef(new Set<string>());
+  /** Restores that may have read a layout main changed meanwhile; re-read once they finish. */
+  const staleRestores = useRef(new Set<string>());
   const mounted = useRef(true);
   const [, setRevision] = useState(0);
   const current = useRef({ api, target });
@@ -107,6 +109,7 @@ function useWorkbenchLayout({ api, target }: UseWorkbenchOptions) {
     [publish],
   );
 
+  const reloadRef = useRef<(ref: SessionRef) => void>(() => {});
   const restore = useCallback(
     (ref: SessionRef) => {
       const desktopApi = current.current.api;
@@ -127,6 +130,7 @@ function useWorkbenchLayout({ api, target }: UseWorkbenchOptions) {
           entry.pendingActions = [];
           entry.restore = "ready";
           pendingRestores.current.delete(key);
+          if (staleRestores.current.delete(key)) reloadRef.current(ref);
           // Restoring alone never writes. Only explicit actions waiting for this read may save.
           if (hasPendingActions) persist(ref, entry);
           publish();
@@ -247,22 +251,79 @@ function useWorkbenchLayout({ api, target }: UseWorkbenchOptions) {
     [apply, ensureEntry],
   );
 
+  /**
+   * Opens a file by workspace-relative or absolute path. Main checks it and names the tab path:
+   * relative inside the workspace, absolute (read-only) outside. Returns that path once opened.
+   */
   const openFile = useCallback(
-    async (file: WorkspaceFileReference, beforeApply?: () => void): Promise<void> => {
+    async (file: WorkspaceFileReference, beforeApply?: () => void): Promise<string | undefined> => {
       const { target: ref, api: desktopApi } = current.current;
-      if (!ref || !desktopApi) return;
+      if (!ref || !desktopApi) return undefined;
       // Host validation must succeed before a transcript link changes any tab state.
-      await desktopApi.readWorkspaceFile(file.workspaceId, file.path);
+      const preview = await desktopApi.readWorkspaceFile(file.workspaceId, file.path);
       beforeApply?.();
       // The link belongs to the task shown when it was opened; a task switch during the read cancels it.
       const latest = current.current.target;
-      if (!latest || targetKey(latest) !== targetKey(ref)) return;
+      if (!latest || targetKey(latest) !== targetKey(ref)) return undefined;
       ensureEntry(ref).fileRefresh += 1;
-      apply(ref, [{ type: "open-file", file }]);
+      apply(ref, [{ type: "open-file", file: { ...file, path: preview.path } }]);
       publish();
+      return preview.path;
     },
     [apply, ensureEntry, publish],
   );
+
+  /**
+   * A file the user asked for (palette, transcript or Markdown link). A refusal, such as a
+   * sensitive location outside the project, shows in the side pane instead of failing silently.
+   */
+  const openFileForUser = useCallback(
+    (file: WorkspaceFileReference): void => {
+      const ref = current.current.target;
+      void openFile(file).catch((error: unknown) => {
+        const latest = current.current.target;
+        if (!ref || !latest || targetKey(latest) !== targetKey(ref)) return;
+        const entry = ensureEntry(ref);
+        apply(ref, [{ type: "set-visibility", visibility: "visible" }]);
+        entry.error = (error instanceof Error ? error.message : String(error)).replace(
+          /^Error invoking remote method '[^']+': (?:Error: )?/,
+          "",
+        );
+        publish();
+      });
+    },
+    [apply, ensureEntry, openFile, publish],
+  );
+
+  // Main changed a chat's saved layout for an agent while no window showed that chat. Re-read it,
+  // unless this window changed the layout since (its own save then came later and wins).
+  const reload = useCallback(
+    (ref: SessionRef) => {
+      const desktopApi = current.current.api;
+      const entry = entries.current.get(targetKey(ref));
+      if (!desktopApi || !entry) return;
+      if (entry.restore !== "ready") {
+        // A restore in flight may have read the layout before the change.
+        staleRestores.current.add(targetKey(ref));
+        return;
+      }
+      const save = entry.latestSave;
+      void desktopApi.getTaskWorkbenchTemplate(ref).then(
+        (saved) => {
+          if (!saved || entry.latestSave !== save || entry.restore !== "ready") return;
+          entry.view = saved;
+          publish();
+        },
+        (error: unknown) => console.error("[renderer] reloading the side pane failed", error),
+      );
+    },
+    [publish],
+  );
+  reloadRef.current = reload;
+  useEffect(() => {
+    if (!api) return undefined;
+    return api.onWorkbenchTemplateChanged((ref) => reload(ref));
+  }, [api, reload]);
 
   const retryRestore = useCallback(() => {
     const ref = current.current.target;
@@ -301,6 +362,7 @@ function useWorkbenchLayout({ api, target }: UseWorkbenchOptions) {
     replaceFileTab,
     setChanges,
     openFile,
+    openFileForUser,
     retryRestore,
   };
 }

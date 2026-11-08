@@ -6,6 +6,8 @@ import {
 import { mainFrameHandler } from "./ipc/main-frame-ipc";
 import { browserOwnerFor, routeBrowserChromeShortcut } from "./platform/browser-owner";
 import { createWorkbenchCapturer } from "./platform/workbench-capture";
+import { BackgroundWorkbench } from "./platform/workbench-background";
+import { WorkbenchRequests } from "./ipc/workbench-requests";
 import {
   app,
   BrowserWindow,
@@ -182,6 +184,8 @@ let store: DesktopAppStore;
 let remoteHosts: RemoteHosts | undefined;
 let extensionViewOwner: DesktopExtensionViewOwner | undefined;
 let windowOwner: WindowOwner;
+/** Main's queue for saved side pane layouts, shared by renderer saves and background agents. */
+let workbenchRequests: WorkbenchRequests;
 const themeManager = new ThemeManager();
 const editorService = new EditorService();
 let mainWindow: BrowserWindow | null = null;
@@ -1148,15 +1152,33 @@ app
     protocol.handle(DESKTOP_EXTENSION_SCHEME, (request) =>
       extensionViews.assetResponse(request.url),
     );
-    const workbenchAgent = new WorkbenchAgentOwner(
-      () => windowOwner,
-      createWorkbenchCapturer(() => browserOwnerFor(windowOwner)),
-    );
+    const workbenchCapturer = createWorkbenchCapturer(() => browserOwnerFor(windowOwner));
+    const workbenchAgent = new WorkbenchAgentOwner(() => windowOwner, workbenchCapturer, {
+      resolveFile: async (target, cwd, filePath) => {
+        const workspacePath = store.getWorkspacePath(target.workspaceId);
+        if (!workspacePath) throw new Error(`Unknown workspace: ${target.workspaceId}`);
+        // Relative paths mean the session's own working directory, as in the agent's bash.
+        const file = await resolveViewableFile(workspacePath, filePath, viewableFilePolicy, cwd);
+        return file.path;
+      },
+      background: new BackgroundWorkbench({
+        update: (target, change) => workbenchRequests.update(target, change),
+        browser: () => browserOwnerFor(windowOwner),
+        extensionViews: (target) => extensionViews.listViews(target),
+        capturer: workbenchCapturer,
+      }),
+    });
     const runWorkbenchCommand: Parameters<typeof createWorkbenchAgentTool>[0] = (
       ctx,
       command,
       signal,
-    ) => workbenchAgent.execute(sessionRefFromExtensionContext(ctx), command, signal);
+    ) =>
+      workbenchAgent.execute(
+        sessionRefFromExtensionContext(ctx),
+        command,
+        signal,
+        path.resolve(ctx.sessionManager.getCwd?.() ?? ctx.cwd),
+      );
     const driverOptions: NonNullable<
       ConstructorParameters<typeof DesktopAppStore>[0]["driverOptions"]
     > = {
@@ -1274,6 +1296,11 @@ app
         ? workspaceImages.response(request.url)
         : store.transcriptImageResponse(request.url),
     );
+    workbenchRequests = new WorkbenchRequests(store, (target) => {
+      for (const window of windowOwner.allWindows())
+        if (!window.isDestroyed() && !window.webContents.isDestroyed())
+          window.webContents.send(desktopIpc.workbenchTemplateChanged, target);
+    });
     windowOwner = new WindowOwner(store, {
       onActiveWindowChanged: (window) => {
         mainWindow = window;
@@ -1380,7 +1407,7 @@ app
       windows: windowOwner,
       owners: {
         state: store,
-        workbench: store,
+        workbench: workbenchRequests,
         extensionViews,
         review: new ReviewOwner({
           checkpoints,

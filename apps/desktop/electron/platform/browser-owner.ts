@@ -227,12 +227,85 @@ export class BrowserOwner {
     if (!host?.mount || host.mount.mountId !== action.mountId || !host.root)
       throw new Error("Browser panel is no longer active.");
     this.assertTarget(window, host.mount);
-    const root = host.root;
+    return this.apply(host, host.root, action);
+  }
+
+  /**
+   * A chat's live pages in a window that is showing another chat (or none), for an agent in that
+   * chat. Pages stay loaded per window after the user switches away; undefined when no window has
+   * loaded this chat's pages since launch.
+   */
+  backgroundPages(target: BrowserMount["target"]):
+    | {
+        readonly window: BrowserWindow;
+        readonly activeTabId: string;
+        readonly tabs: readonly {
+          readonly id: string;
+          readonly title: string;
+          readonly url: string;
+        }[];
+      }
+    | undefined {
+    const found = this.backgroundRoot(target);
+    if (!found) return undefined;
+    const { host, root } = found;
+    return {
+      window: host.window,
+      activeTabId: root.activeTabId,
+      tabs: root.tabs.map((tab) => ({
+        id: tab.id,
+        url: tab.url,
+        title: this.pageSummary(host, root, tab).title,
+      })),
+    };
+  }
+
+  /**
+   * Runs a browser action on a chat that no window is showing. Its pages change in place and the
+   * user sees them when they open the chat. Without loaded pages only a new page can be added: it
+   * is saved and loads when the chat is shown.
+   */
+  backgroundAction(
+    target: BrowserMount["target"],
+    action: Omit<BrowserAction, "mountId">,
+  ): { readonly activeTabId: string; readonly loaded: boolean } {
+    const found = this.backgroundRoot(target);
+    if (found) {
+      const state = this.apply(found.host, found.root, { ...action, mountId: "" });
+      return { activeTabId: state.activeTabId, loaded: true };
+    }
+    if (action.kind !== "new-tab")
+      throw new Error(
+        "This chat's browser pages are not loaded in this app session; they load when the chat is opened. Only open tool=browser works until then.",
+      );
+    const key = JSON.stringify([target.workspaceId, target.sessionId]);
+    const saved = this.saved[key];
+    const urls = [...(saved?.urls ?? []), action.url ? browserUrl(action.url) : "about:blank"];
+    if (urls.length > 32) throw new Error("Close a browser tab before opening another.");
+    this.saved[key] = { urls, active: urls.length - 1 };
+    this.persist();
+    return { activeTabId: "", loaded: false };
+  }
+
+  /** A loaded root of this chat in a window that is not showing it. */
+  private backgroundRoot(target: BrowserMount["target"]) {
+    const key = JSON.stringify([target.workspaceId, target.sessionId]);
+    for (const host of this.hosts.values()) {
+      const root = host.roots.get(key);
+      // A window keeps the last root it showed after unmounting; only a mounted root is on screen.
+      const mounted = host.mount && host.root === root;
+      if (root && !mounted && !host.window.isDestroyed()) return { host, root };
+    }
+    return undefined;
+  }
+
+  private apply(host: Host, root: Root, action: BrowserAction): BrowserPanelState {
     root.warning = undefined;
     const tab = root.tabs.find((entry) => entry.id === (action.tabId ?? root.activeTabId));
     if (action.kind === "new-tab") {
       if (root.tabs.length >= 32) throw new Error("Close a browser tab before opening another.");
-      root.activeTabId = this.createTab(host, root, "about:blank").id;
+      const url = action.url ? browserUrl(action.url) : "about:blank";
+      root.activeTabId = this.createTab(host, root, url).id;
     } else {
       if (!tab) throw new Error("Unknown browser tab.");
       const contents = tab.view.webContents;
@@ -279,7 +352,8 @@ export class BrowserOwner {
         }
       }
     }
-    this.present(host);
+    // Only the root the window shows is presented; a background root's pages stay hidden.
+    if (host.root === root && host.mount) this.present(host);
     this.save(host, root);
     this.publish(host, root);
     return this.nextSnapshot(root);
@@ -673,20 +747,29 @@ export class BrowserOwner {
       urls: root.tabs.map((tab) => tab.url),
       active: root.tabs.findIndex((tab) => tab.id === root.activeTabId),
     };
+    this.persist(
+      () => {
+        if (root.warning === "Couldn't save browser tabs. Keep this window open to retain them.") {
+          root.warning = undefined;
+          this.publish(host, root);
+        }
+      },
+      () => {
+        root.warning = "Couldn't save browser tabs. Keep this window open to retain them.";
+        this.publish(host, root);
+      },
+    );
+  }
+
+  private persist(saved: () => void = () => {}, failed: () => void = () => {}): void {
     const value = JSON.stringify(this.saved);
     this.writeQueue = this.writeQueue
       .then(async () => {
         await writeFile(`${this.storagePath}.tmp`, value, { mode: 0o600 });
         await rename(`${this.storagePath}.tmp`, this.storagePath);
-        if (root.warning === "Couldn't save browser tabs. Keep this window open to retain them.") {
-          root.warning = undefined;
-          this.publish(host, root);
-        }
+        saved();
       })
-      .catch(() => {
-        root.warning = "Couldn't save browser tabs. Keep this window open to retain them.";
-        this.publish(host, root);
-      });
+      .catch(failed);
   }
 
   private dispose(host: Host): void {

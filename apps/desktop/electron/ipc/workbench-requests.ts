@@ -1,5 +1,8 @@
 import type { SessionRef } from "@pi-gui/session-driver";
-import type { SaveTaskWorkbenchTemplateInput } from "../../contracts/workbench";
+import type {
+  SaveTaskWorkbenchTemplateInput,
+  TaskWorkbenchTemplate,
+} from "../../contracts/workbench";
 import type { DesktopAppStore } from "../application/app-store";
 import { SerializedActionQueue } from "../windows/action-queue";
 
@@ -13,7 +16,11 @@ export class WorkbenchRequests {
   private readonly renderers = new WeakMap<object, { sequence: number }>();
   private readonly queue = new SerializedActionQueue();
 
-  constructor(private readonly owner: WorkbenchOwner) {}
+  constructor(
+    private readonly owner: WorkbenchOwner,
+    /** Tells windows a chat's saved layout changed outside them, so they re-read it. */
+    private readonly changed: (target: SessionRef) => void = () => {},
+  ) {}
 
   resetRenderer(sender: object): void {
     this.renderers.delete(sender);
@@ -22,6 +29,27 @@ export class WorkbenchRequests {
   /** Inputs are decoded at the IPC boundary (expectSessionTarget / expectSaveTaskWorkbenchTemplateInput). */
   get(target: SessionRef) {
     return this.queue.run(() => this.owner.getTaskWorkbenchTemplate(target));
+  }
+
+  /**
+   * Changes a chat's saved layout from main, for an agent whose chat no window is showing. Runs
+   * in the same queue as renderer saves; `change` returns the new layout or the one it was given.
+   */
+  update(
+    target: SessionRef,
+    change: (
+      template: TaskWorkbenchTemplate | null,
+    ) => TaskWorkbenchTemplate | null | Promise<TaskWorkbenchTemplate | null>,
+  ): Promise<TaskWorkbenchTemplate | null> {
+    return this.queue.run(async () => {
+      const current = await this.owner.getTaskWorkbenchTemplate(target);
+      const next = await change(current);
+      if (next && next !== current) {
+        await this.owner.saveTaskWorkbenchTemplate(target, next);
+        this.changed(target);
+      }
+      return next;
+    });
   }
 
   save(sender: object, input: SaveTaskWorkbenchTemplateInput): Promise<void> {

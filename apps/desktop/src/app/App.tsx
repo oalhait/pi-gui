@@ -421,16 +421,13 @@ export default function App() {
       if (!api || !workspace) {
         return;
       }
-      void workbenchRef.current
-        .openFile({
-          workspaceId: workspace.id,
-          path: target.path,
-          line: target.line,
-          endLine: target.endLine,
-        })
-        .catch(() => {
-          // Missing, unreadable, or outside the workspace: leave the panel unchanged.
-        });
+      // A refused or missing file shows its reason in the side pane.
+      workbenchRef.current.openFileForUser({
+        workspaceId: workspace.id,
+        path: target.path,
+        line: target.line,
+        endLine: target.endLine,
+      });
     },
     [api],
   );
@@ -931,11 +928,7 @@ export default function App() {
         onOpenWorkspace={wsMenu.selectWorkspace}
         onOpenFile={(path) => {
           if (!selectedWorkspace) return;
-          void workbench
-            .openFile({ workspaceId: selectedWorkspace.id, path })
-            .catch((error: unknown) => {
-              console.error("[renderer] open file from palette failed", error);
-            });
+          workbench.openFileForUser({ workspaceId: selectedWorkspace.id, path });
         }}
         onSelectModel={handleSetSessionModel}
       />

@@ -245,6 +245,17 @@ test("capture results return the image to the model but keep it out of tool deta
   expect(JSON.stringify(result.details)).not.toContain("aW1hZ2U=");
 });
 
+test("workbench runs after the reply's other tool calls and tells models about off-screen chats and any path", () => {
+  const tool = createWorkbenchAgentTool(() => Promise.reject(new Error("unused")));
+  // A file written by a parallel bash/write call in the same reply exists before open reads it.
+  expect(tool.executionMode).toBe("sequential");
+  const guidance = [tool.description, ...(tool.promptGuidelines ?? [])].join("\n");
+  expect(guidance).toContain("absolute path");
+  expect(guidance).toContain("always refused");
+  expect(guidance).toContain("not on screen");
+  expect(guidance).not.toContain("ask the user to open it rather than");
+});
+
 test("workbench stays declared with its rules next to deferred tools and across extension reloads", async () => {
   // pi is ESM-only; the Playwright unit lane compiles specs to CommonJS.
   const {

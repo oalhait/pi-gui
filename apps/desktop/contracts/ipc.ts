@@ -126,6 +126,7 @@ export type NewMcpServerInput = { readonly name: string; readonly description?: 
 
 export const desktopIpc = {
   workbenchAgentCancel: "pi-gui:workbench-agent-cancel",
+  workbenchTemplateChanged: "pi-gui:workbench-template-changed",
   workbenchAgentRequest: "pi-gui:workbench-agent-request",
   workbenchAgentResponse: "pi-gui:workbench-agent-response",
   browserAttach: "pi-gui:browser-attach",
@@ -810,6 +811,8 @@ export const drawWindowControlsArgument = "--pi-draw-window-controls";
 
 export interface PiDesktopApi {
   onWorkbenchAgentCancel(listener: (id: string) => void): () => void;
+  /** Main changed a chat's saved side pane layout, such as for an agent in a background chat. */
+  onWorkbenchTemplateChanged(listener: (target: SessionRef) => void): () => void;
   onWorkbenchAgentRequest(listener: (request: WorkbenchAgentRequest) => void): () => void;
   respondWorkbenchAgentRequest(response: WorkbenchAgentResponse): Promise<void>;
   attachBrowser(input: BrowserMount): Promise<BrowserPanelState>;
