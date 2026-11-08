@@ -25,9 +25,45 @@ extension tabs, inspect/select/close tabs, navigate pages and show/hide the side
 It uses pi-gui’s own controllers, so it does not require macOS Accessibility or Screen Recording.
 
 The main process derives the requesting chat from Pi’s session context and accepts responses
-only from that chat’s owned app window. The requesting chat must be selected in a pi-gui window; the window does not have to be focused.
-Requests for a chat that is not selected in any window fail without switching the user to it. Cancellation is checked before deferred
-file opens, and browser navigation retains the exact page ID across delayed replies. Use `list` to
+only from that chat’s owned app window. When the chat is selected in a window (focused or not),
+the action runs on that window’s live pane. When no window shows it, as for a background chat or
+child thread, main applies `list`, `open`, `select`, `close`, `show` and `hide` to the chat’s saved
+layout ([`workbench-background.ts`](../apps/desktop/electron/platform/workbench-background.ts))
+in the same queue as renderer saves, then tells windows to re-read it; the user sees the result on
+opening the chat. A window never changes the pane on screen for another chat. Browser pages live
+per window: off screen, page actions, `read` and `capture` use the chat’s pages that a window
+still holds from earlier; without loaded pages only `open tool=browser` works, saving the page for
+later. Capturing a Files, Review, Terminal or extension tab needs the chat on screen; the error
+points to `read` or the agent’s own read tool. Terminal tabs can be selected or closed only on
+screen. Cancellation is checked before deferred file opens, and browser navigation retains the
+exact page ID across delayed replies.
+
+`open tool=files path=...` resolves a relative path against the session’s working directory and
+also takes absolute and `~/` paths. The tool runs with `executionMode: "sequential"`, so a file
+written by another tool call in the same reply exists before it is opened.
+
+### Files outside the workspace
+
+A file tab may show any file the user can read. Inside the chat’s workspace its tab path is
+workspace-relative (`file:docs/plan.md`); an absolute path inside the workspace is normalized to
+that. Outside, the tab keeps the absolute path (`file:/Users/me/notes.md`), shows an “Outside this
+project · path” bar and is read-only, like every file tab. These tabs persist in the saved layout,
+are watched for changes and show images through the same per-window `pi-gui-image` tokens.
+Relative Markdown links resolve against the file’s own folder. The agent, transcript links
+(absolute paths, with or without a line), the file palette (type an absolute or `~/` path) and
+Markdown links all open files this way.
+
+Sensitive locations are always refused, with no confirmation path, for the agent and the user
+alike: SSH, GnuPG, cloud and package-registry credentials (`~/.ssh`, `~/.aws`, `~/.gnupg`,
+`~/.config/gcloud`, `~/.netrc`, `~/.npmrc`, …), `~/.pi/agent/auth.json`, keychains, browser
+profiles, mail and messages, pi-gui’s own profile outside its chats folder, `/etc/shadow`-style
+system files, private keys and certificates by name, and `.env`/`.env.*` files (except
+`.example`/`.sample`/`.template`) outside the workspace. The check runs on both the given path
+and its canonical target, so a symlink cannot reach them. Files inside the workspace keep their
+earlier behaviour. The rule lives in
+[`viewable-files.ts`](../apps/desktop/electron/platform/files/viewable-files.ts); all reads stay
+in main behind main-frame-only IPC with realpath resolution, the 200 KB preview cap and binary
+detection. Extension host actions still accept only paths inside the workspace. Use `list` to
 obtain `tab_id` for an existing browser page; without it, navigation targets the selected browser tab.
 This tool manages the application’s pane; it does not provide web page DOM automation.
 
