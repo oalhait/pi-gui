@@ -7,6 +7,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { RuntimeSnapshot } from "@pi-gui/session-driver/runtime-types";
+import type { PromptCacheSettings } from "@pi-gui/session-driver";
 import type { AppView, DesktopAppState, WorkspaceRecord } from "../../contracts/desktop-state";
 import { updateSnapshot } from "./desktop-app-state";
 import { getEffectiveModelRuntime } from "../features/settings/model-settings";
@@ -347,6 +348,14 @@ export function SecondarySurfaces({
     );
   };
 
+  const handleSetPromptCacheSettings = (settings: Partial<PromptCacheSettings>) => {
+    void updateSnapshot(setSnapshot, () => api.setPromptCacheSettings(settings)).catch(
+      (error: unknown) => {
+        console.error("[renderer] setPromptCacheSettings failed", error);
+      },
+    );
+  };
+
   const handleRequestNotificationPermission = () => {
     if (!api.requestNotificationPermission) {
       return;
@@ -469,6 +478,8 @@ export function SecondarySurfaces({
           integratedTerminalShell={snapshot.integratedTerminalShell}
           modelStallTimeoutSeconds={snapshot.modelStallTimeoutSeconds}
           onSetModelStallTimeout={handleSetModelStallTimeout}
+          promptCacheSettings={snapshot.promptCacheSettings}
+          onSetPromptCacheSettings={handleSetPromptCacheSettings}
           themeMode={snapshot.themeMode}
           themePresetId={snapshot.themePresetId}
           enableTransparency={snapshot.enableTransparency}

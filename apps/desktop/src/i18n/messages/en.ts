@@ -217,6 +217,28 @@ export const en = {
   "settings.general.modelStall.off": "Never",
   "settings.general.modelStall.seconds": "{seconds} seconds",
   "settings.general.modelStall.minutes": "{minutes} min",
+  "settings.promptCache.title": "Prompt caching",
+  "settings.promptCache.description":
+    "Providers keep the start of a chat cached for a while, so the next message only pays for what is new. A message after the cache expires re-reads the whole chat: slower, and on large chats much more expensive.",
+  "settings.promptCache.lifetime.title": "Prompt cache lifetime",
+  "settings.promptCache.lifetime.description":
+    "Extended keeps Anthropic caches for 1 hour instead of 5 minutes. Writing to the 1-hour cache costs 2× the input price instead of 1.25×; reading it costs 0.1× either way, so Extended pays off when you often reply after more than 5 minutes. Auto uses Extended for Claude subscription sign-ins and Standard otherwise.",
+  "settings.promptCache.lifetime.auto": "Auto",
+  "settings.promptCache.lifetime.short": "Standard (5 min)",
+  "settings.promptCache.lifetime.long": "Extended (1 hour)",
+  "settings.promptCache.keepAlive.title": "Keep open chats warm",
+  "settings.promptCache.keepAlive.description":
+    "While a chat is open in a window and idle, refresh its cache just before it expires, for this long after your last message. Each refresh re-reads the chat at the cache-read price, and only when that is likely to save more than it costs. Standard caches are kept warm for at most 30 minutes.",
+  "settings.promptCache.keepAlive.off": "Off",
+  "settings.promptCache.keepAlive.minutes": "{minutes} min",
+  "settings.promptCache.keepAlive.hours": "{hours} h",
+  "settings.promptCache.idleCompaction.title": "Compact large idle chats before the cache expires",
+  "settings.promptCache.idleCompaction.description":
+    "When an idle chat is above the size below and its cache is about to expire, compact it first, so your next message starts from a short summary instead of re-reading the whole chat. Never runs while a reply is running or messages are queued. Older messages stay in the history (/tree).",
+  "settings.promptCache.threshold.title": "Compact idle chats above",
+  "settings.promptCache.threshold.description":
+    "Context size at which an idle chat is compacted before its cache expires.",
+  "settings.promptCache.tokens": "{k}k tokens",
   "settings.general.groupTerminal": "Terminal",
   "settings.general.shell.title": "Shell",
   "settings.general.shell.description":

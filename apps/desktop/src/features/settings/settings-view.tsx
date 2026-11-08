@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { PromptCacheSettings } from "@pi-gui/session-driver";
 import type {
   RuntimeSettingsSnapshot,
   RuntimeSnapshot,
@@ -20,6 +21,7 @@ import { type McpSettingsActions, SettingsMcpSection } from "./settings-mcp-sect
 import { SettingsModelsSection } from "./settings-models-section";
 import { SettingsNotificationsSection } from "./settings-notifications-section";
 import { SettingsProvidersSection } from "./settings-providers-section";
+import { SettingsPromptCacheGroup } from "./settings-prompt-cache-group";
 import { type SettingsSection, settingsSectionDefinition } from "./settings-sections";
 import { SettingsShortcutsSection } from "./settings-shortcuts-section";
 
@@ -40,6 +42,8 @@ interface SettingsViewProps {
   readonly integratedTerminalShell: string;
   readonly modelStallTimeoutSeconds: number;
   readonly onSetModelStallTimeout: (seconds: number) => void;
+  readonly promptCacheSettings: PromptCacheSettings;
+  readonly onSetPromptCacheSettings: (settings: Partial<PromptCacheSettings>) => void;
   readonly themeMode: "system" | "light" | "dark";
   readonly themePresetId: ThemePresetId;
   readonly enableTransparency: boolean;
@@ -80,6 +84,8 @@ export function SettingsView({
   integratedTerminalShell,
   modelStallTimeoutSeconds,
   onSetModelStallTimeout,
+  promptCacheSettings,
+  onSetPromptCacheSettings,
   themeMode,
   themePresetId,
   enableTransparency,
@@ -191,6 +197,13 @@ export function SettingsView({
               onSetDefaultModel={onSetDefaultModel}
               onSetScopedModelPatterns={onSetScopedModelPatterns}
               onSetThinkingLevel={onSetThinkingLevel}
+            />
+          ) : null}
+
+          {section === "models" ? (
+            <SettingsPromptCacheGroup
+              settings={promptCacheSettings}
+              onChange={onSetPromptCacheSettings}
             />
           ) : null}
 
