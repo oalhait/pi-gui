@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const PRIVATE_PI_HOOKS = new Set([
+  "_cacheWarmer",
   "_rewriteFile",
   "flushed",
   "globalSettings",

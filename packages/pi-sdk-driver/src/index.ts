@@ -36,3 +36,5 @@ export type {
   McpServerSummary,
   NewMcpServer,
 } from "./mcp-config.js";
+export type { PromptCacheHost } from "./prompt-cache-keeper.js";
+export type { SessionPresence } from "./prompt-cache-policy.js";

@@ -149,6 +149,9 @@ await test("a completed turn reports pi's context, cache and totals", async (t) 
   assert.deepEqual(usage.cache, {
     lifetimeSeconds: 300,
     expiresAt: new Date(REQUEST_STARTED_AT + 300_000).toISOString(),
+    tier: "short",
+    // The scripted reply is dated in the past, so its entry has lapsed.
+    coldReason: "expired",
   });
 });
 
@@ -159,7 +162,11 @@ await test("switching models drops the old model's cache expiry", async (t) => {
   assert.ok(latest?.type === "sessionUpdated");
   assert.equal(latest.snapshot.usage?.context?.contextWindow, 64000);
   // The last reply was the other model's, so nothing is cached for this one.
-  assert.deepEqual(latest.snapshot.usage?.cache, { lifetimeSeconds: 300 });
+  assert.deepEqual(latest.snapshot.usage?.cache, {
+    lifetimeSeconds: 300,
+    tier: "short",
+    coldReason: "model",
+  });
 });
 
 await test("a model without a declared cache lifetime reports unknown expiry", async (t) => {

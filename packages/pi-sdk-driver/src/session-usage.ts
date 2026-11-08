@@ -1,19 +1,27 @@
 import type { AgentSession, ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import type {
+  PromptCacheColdReason,
+  PromptCacheTier,
   SessionPlanLimit,
   SessionPlanLimits,
   SessionPromptCache,
   SessionTokenCounts,
   SessionUsageSnapshot,
 } from "@pi-gui/session-driver";
+import type { PromptCacheKeeperState } from "./prompt-cache-keeper.js";
+import { latestFirstOutputMs } from "./request-timing.js";
+import { detectColdReason, isCacheMiss, type CacheBreakEvent } from "./prompt-cache-policy.js";
 
 /**
  * Reads context, cache and usage from pi at a turn boundary. pi owns every
- * number here; this only reshapes it for the desktop contract.
+ * number here; this only reshapes it for the desktop contract. `cacheState` is
+ * pi-gui's own prompt-cache upkeep (prompt-cache-keeper.ts), when it runs.
  */
 export function readSessionUsage(
   session: AgentSession,
   planLimits: SessionPlanLimits | undefined,
+  cacheState?: PromptCacheKeeperState,
+  now = Date.now(),
 ): SessionUsageSnapshot | undefined {
   const model = session.model;
   if (!model) return undefined;
@@ -22,6 +30,7 @@ export function readSessionUsage(
   const contextUsage = stats.contextUsage;
   const compaction = session.settingsManager.getCompactionSettings(model);
   const branch = session.sessionManager.getBranch();
+  const firstOutputMs = latestFirstOutputMs(branch);
 
   return {
     ...(contextUsage
@@ -36,7 +45,8 @@ export function readSessionUsage(
         }
       : {}),
     ...withLastTurn(latestAssistantUsage(branch)),
-    cache: promptCache(session, model, branch),
+    ...(firstOutputMs !== undefined ? { lastTurnFirstOutputMs: firstOutputMs } : {}),
+    cache: promptCache(session, model, branch, cacheState, now),
     totals: {
       input: stats.tokens.input,
       output: stats.tokens.output,
@@ -56,18 +66,23 @@ type SessionModel = NonNullable<AgentSession["model"]>;
 
 interface AssistantUsage {
   readonly counts: SessionTokenCounts;
+  readonly cacheWrite1h: number;
   readonly provider: string;
   readonly model: string;
   /** When the request started, which is when the provider last touched its cache entry. */
   readonly requestedAtMs: number;
+  readonly index: number;
 }
 
 function withLastTurn(usage: AssistantUsage | undefined): { lastTurn?: SessionTokenCounts } {
   return usage ? { lastTurn: usage.counts } : {};
 }
 
-function latestAssistantUsage(branch: readonly BranchEntry[]): AssistantUsage | undefined {
-  for (let index = branch.length - 1; index >= 0; index -= 1) {
+function latestAssistantUsage(
+  branch: readonly BranchEntry[],
+  before = branch.length,
+): AssistantUsage | undefined {
+  for (let index = before - 1; index >= 0; index -= 1) {
     const entry = branch[index];
     if (entry?.type !== "message" || entry.message.role !== "assistant") continue;
     const message = entry.message;
@@ -76,9 +91,11 @@ function latestAssistantUsage(branch: readonly BranchEntry[]): AssistantUsage | 
     if (input + output + cacheRead + cacheWrite === 0) continue;
     return {
       counts: { input, output, cacheRead, cacheWrite },
+      cacheWrite1h: message.usage.cacheWrite1h ?? 0,
       provider: message.provider,
       model: message.model,
       requestedAtMs: message.timestamp,
+      index,
     };
   }
   return undefined;
@@ -88,30 +105,131 @@ function promptCache(
   session: AgentSession,
   model: SessionModel,
   branch: readonly BranchEntry[],
+  cacheState: PromptCacheKeeperState | undefined,
+  now: number,
 ): SessionPromptCache {
   const warming = session.cacheWarmingStatus;
   const nextRefreshAt =
     warming?.state === "scheduled" && warming.nextWarmAt !== undefined
       ? new Date(warming.nextWarmAt).toISOString()
       : undefined;
-  const ttlMs = promptCacheTtlMs(model);
+  const reply = latestAssistantUsage(branch);
+  const nextTier = cacheState?.nextTier ?? envTier();
+  // After a restart the tier of the last write shows in its usage; otherwise assume the next one.
+  const tier: PromptCacheTier =
+    cacheState?.touchTier ?? (reply && reply.cacheWrite1h > 0 ? "long" : nextTier);
+  const ttlMs = promptCacheTtlMs(model, tier);
   const touchedAtMs = latestCacheTouchMs(model, branch);
+  const expiresAtMs =
+    ttlMs !== undefined && touchedAtMs !== undefined ? touchedAtMs + ttlMs : undefined;
+  const compat = model.compat as
+    | { supportsMidConvoToolChanges?: boolean; supportsMidConvoEffort?: boolean }
+    | undefined;
+  const toolChangesKeepCache = compat?.supportsMidConvoToolChanges === true;
+  const thinkingChangesKeepCache = compat?.supportsMidConvoEffort === true;
+  const coldReason =
+    reply === undefined
+      ? undefined
+      : detectColdReason({
+          now,
+          eventsSinceTouch: cacheBreakEvents(branch, reply.index + 1, branch.length),
+          expiresAt: expiresAtMs,
+          tier,
+          nextTier,
+          toolChangesKeepCache,
+          thinkingChangesKeepCache,
+        });
+  const lastMissReason = reply
+    ? lastReplyMissReason(branch, reply, model, toolChangesKeepCache, thinkingChangesKeepCache)
+    : undefined;
   return {
     ...(ttlMs !== undefined ? { lifetimeSeconds: ttlMs / 1000 } : {}),
-    ...(ttlMs !== undefined && touchedAtMs !== undefined
-      ? { expiresAt: new Date(touchedAtMs + ttlMs).toISOString() }
-      : {}),
+    ...(expiresAtMs !== undefined ? { expiresAt: new Date(expiresAtMs).toISOString() } : {}),
     ...(nextRefreshAt ? { nextRefreshAt } : {}),
+    ...(model.promptCache ? { tier } : {}),
+    ...(model.promptCache && nextTier !== tier ? { nextTier } : {}),
+    ...(coldReason ? { coldReason } : {}),
+    ...(lastMissReason ? { lastMissReason } : {}),
+    ...(cacheState?.keepAliveUntil !== undefined
+      ? { keepAliveUntil: new Date(cacheState.keepAliveUntil).toISOString() }
+      : {}),
+    ...(cacheState?.idleCompactionAt !== undefined
+      ? { idleCompactionAt: new Date(cacheState.idleCompactionAt).toISOString() }
+      : {}),
   };
 }
 
+/** Why the latest reply missed the cache, from what happened since the request before it. */
+function lastReplyMissReason(
+  branch: readonly BranchEntry[],
+  reply: AssistantUsage,
+  model: SessionModel,
+  toolChangesKeepCache: boolean,
+  thinkingChangesKeepCache: boolean,
+): PromptCacheColdReason | undefined {
+  const previous = latestAssistantUsage(branch, reply.index);
+  if (!previous) return undefined;
+  const previousPrompt =
+    previous.counts.input + previous.counts.cacheRead + previous.counts.cacheWrite;
+  if (!isCacheMiss(previousPrompt, reply.counts.cacheRead)) return undefined;
+  // The newest touch before the reply: the previous reply, or a refresh after it.
+  let touchedAt = previous.requestedAtMs;
+  for (let index = previous.index + 1; index < reply.index; index += 1) {
+    const entry = branch[index];
+    if (entry?.type !== "usage" || entry.kind !== "cache_warm") continue;
+    const at = Date.parse(entry.timestamp);
+    if (Number.isFinite(at) && at > touchedAt) touchedAt = at;
+  }
+  const tier: PromptCacheTier = previous.cacheWrite1h > 0 ? "long" : "short";
+  const ttlMs = promptCacheTtlMs(model, tier);
+  return detectColdReason({
+    // Judge the gap at the moment the reply was requested.
+    now: reply.requestedAtMs,
+    eventsSinceTouch: [
+      ...cacheBreakEvents(branch, previous.index + 1, reply.index),
+      ...(previous.model !== reply.model ? [{ type: "model_change" as const }] : []),
+    ],
+    expiresAt: ttlMs !== undefined ? touchedAt + ttlMs : undefined,
+    tier,
+    nextTier: reply.cacheWrite1h > 0 ? "long" : tier,
+    toolChangesKeepCache,
+    thinkingChangesKeepCache,
+  }) ?? (ttlMs === undefined ? undefined : "expired");
+}
+
+/** Session events in `branch[from, to)` that change the provider's cache key. */
+function cacheBreakEvents(
+  branch: readonly BranchEntry[],
+  from: number,
+  to: number,
+): CacheBreakEvent[] {
+  const events: CacheBreakEvent[] = [];
+  for (let index = Math.max(0, from); index < to; index += 1) {
+    const entry = branch[index];
+    if (!entry) continue;
+    if (entry.type === "model_change") events.push({ type: "model_change" });
+    else if (entry.type === "thinking_level_change") events.push({ type: "thinking_level_change" });
+    else if (entry.type === "compaction") events.push({ type: "compaction" });
+    else if (entry.type === "message" && entry.message.role === "system") {
+      const message = entry.message as { toolsAdded?: unknown[]; toolsRemoved?: unknown[] };
+      if ((message.toolsAdded?.length ?? 0) > 0 || (message.toolsRemoved?.length ?? 0) > 0) {
+        events.push({ type: "tools_change" });
+      }
+    }
+  }
+  return events;
+}
+
+function envTier(): PromptCacheTier {
+  return process.env.PI_CACHE_RETENTION === "long" ? "long" : "short";
+}
+
 /**
- * Mirrors pi's `getPromptCacheTtlMs`, which pi does not export. AgentSession
- * never sets `cacheRetention`, so the tier comes from `PI_CACHE_RETENTION`.
+ * The cache lifetime of a tier, from the model's declared `promptCache` (as pi's
+ * `getPromptCacheTtlMs`, which pi does not export, reads it).
  */
-function promptCacheTtlMs(model: SessionModel): number | undefined {
-  const retention = process.env.PI_CACHE_RETENTION === "long" ? "long" : "short";
-  const seconds = model.promptCache?.[retention];
+export function promptCacheTtlMs(model: SessionModel, tier: PromptCacheTier): number | undefined {
+  const seconds = model.promptCache?.[tier];
   return seconds === undefined ? undefined : seconds * 1000;
 }
 
@@ -119,20 +237,32 @@ function promptCacheTtlMs(model: SessionModel): number | undefined {
  * Latest request that touched the current model's cache entry: its last reply,
  * or a cache-warming refresh after it. Another model's requests do not count.
  */
-function latestCacheTouchMs(
+export function latestCacheTouchMs(
   model: SessionModel,
   branch: readonly BranchEntry[],
 ): number | undefined {
   const reply = latestAssistantUsage(branch);
   if (!reply || reply.provider !== model.provider || reply.model !== model.id) return undefined;
   let latest = reply.requestedAtMs;
-  for (const entry of branch) {
-    if (entry.type !== "usage" || entry.kind !== "cache_warm") continue;
+  for (let index = reply.index + 1; index < branch.length; index += 1) {
+    const entry = branch[index];
+    if (entry?.type !== "usage" || entry.kind !== "cache_warm") continue;
     if (entry.provider !== model.provider) continue;
     const at = Date.parse(entry.timestamp);
     if (Number.isFinite(at) && at > latest) latest = at;
   }
   return latest;
+}
+
+/** When the person last sent a message on this branch. */
+export function lastUserMessageMs(branch: readonly BranchEntry[]): number | undefined {
+  for (let index = branch.length - 1; index >= 0; index -= 1) {
+    const entry = branch[index];
+    if (entry?.type !== "message" || entry.message.role !== "user") continue;
+    const at = entry.message.timestamp ?? Date.parse(entry.timestamp);
+    return Number.isFinite(at) ? at : undefined;
+  }
+  return undefined;
 }
 
 /**

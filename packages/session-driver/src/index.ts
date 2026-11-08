@@ -104,6 +104,8 @@ export {
 export type { ExtensionAction, ExtensionActionType } from "./extension-actions.js";
 export { parseExtensionAction, parseExtensionUrl } from "./extension-actions.js";
 export { sessionKey } from "./identity.js";
+export type { PromptCacheColdReason, PromptCacheSettings, PromptCacheTier } from "./usage.js";
+export { DEFAULT_PROMPT_CACHE_SETTINGS } from "./usage.js";
 export type {
   TurnCaptureOpening,
   TurnCaptureClosing,

@@ -126,6 +126,11 @@ import { createTurnCaptureExtension } from "./turn-capture.js";
 import { createTranscriptIdentityExtension } from "./transcript-identity.js";
 import { createThinkingTimingExtension } from "./thinking-timing.js";
 import {
+  createPromptCacheExtension,
+  PromptCacheKeeper,
+  type PromptCacheHost,
+} from "./prompt-cache-keeper.js";
+import {
   connectionResumeDelayMs,
   createConnectionResumeExtension,
   DEFAULT_CONNECTION_RESUME_POLICY,
@@ -228,6 +233,11 @@ export interface PiSdkDriverOptions {
     workspace: WorkspaceRef,
     options: import("./thread-title-generator.js").GenerateThreadTitleOptions,
   ) => Promise<string | null | undefined>;
+  /**
+   * pi-gui's prompt-cache upkeep (see prompt-cache-keeper.ts): the retention tier, idle
+   * keep-alive and idle compaction. Without it, pi's own defaults apply.
+   */
+  readonly promptCache?: PromptCacheHost;
 }
 
 export interface SyncWorkspaceResult {
@@ -334,6 +344,8 @@ interface ManagedSessionRecord {
   modelWait: SessionModelWait | undefined;
   /** Model requests in a row the stall detector ended with no output in between. */
   consecutiveStalls: number;
+  /** Prompt-cache upkeep for the attached pi session, when the host enables it. */
+  promptCacheKeeper: PromptCacheKeeper | undefined;
 }
 
 type NotifyHostUiRequest = Extract<
@@ -392,6 +404,7 @@ export class SessionSupervisor {
   private readonly isNetworkOnline: (() => boolean) | undefined;
   private readonly modelStallTimeoutMs: () => number;
   private readonly onRunDiagnostic: ((diagnostic: RunDiagnostic) => void) | undefined;
+  private readonly promptCacheHost: PromptCacheHost | undefined;
   /** Agents whose stream function already goes through the model request monitor. */
   private readonly monitoredAgents = new WeakSet<object>();
   private readonly records = new Map<string, ManagedSessionRecord>();
@@ -428,6 +441,7 @@ export class SessionSupervisor {
     this.modelStallTimeoutMs =
       options.modelStallTimeoutMs ?? (() => DEFAULT_MODEL_STALL_TIMEOUT_MS);
     this.onRunDiagnostic = options.onRunDiagnostic;
+    this.promptCacheHost = options.promptCache;
     this.agentDir = options.agentDir;
   }
 
@@ -508,6 +522,15 @@ export class SessionSupervisor {
             name: "pi-gui-thinking-timing",
             hidden: true,
             factory: createThinkingTimingExtension(),
+          },
+          {
+            name: "pi-gui-prompt-cache",
+            hidden: true,
+            factory: createPromptCacheExtension({
+              keeperFor: (sessionId) =>
+                this.records.get(sessionKey({ workspaceId: workspace.workspaceId, sessionId }))
+                  ?.promptCacheKeeper,
+            }),
           },
           {
             name: "pi-gui-connection-resume",
@@ -1664,6 +1687,30 @@ export class SessionSupervisor {
     });
   }
 
+  /** Attach pi-gui's prompt-cache upkeep to a newly attached pi session. */
+  private keepPromptCache(record: ManagedSessionRecord, session: AgentSession): void {
+    record.promptCacheKeeper?.dispose();
+    record.promptCacheKeeper = undefined;
+    const host = this.promptCacheHost;
+    if (!host) return;
+    record.promptCacheKeeper = new PromptCacheKeeper({
+      session,
+      sessionRef: () => record.ref,
+      host,
+      isBusy: () =>
+        record.session !== session ||
+        record.compactionPending ||
+        hasWorkInFlight(record, session),
+      compact: () => this.compactSession(record.ref),
+      onChanged: () => {
+        if (record.session !== session) return;
+        this.refreshUsage(record);
+        this.queueDriverEvents(record, [sessionUpdatedEvent(record)], { persistSnapshot: false });
+      },
+    });
+    record.promptCacheKeeper.plan();
+  }
+
   private setModelRequestProgress(
     record: ManagedSessionRecord,
     progress: ModelRequestProgress,
@@ -1689,6 +1736,9 @@ export class SessionSupervisor {
     diagnostic: ModelRequestDiagnostic | RunLifecycleDiagnostic,
     runId = record.runningRunId,
   ): void {
+    if (diagnostic.kind === "first_output" && record.promptCacheKeeper) {
+      record.promptCacheKeeper.pendingFirstOutputMs = diagnostic.afterMs;
+    }
     if (!this.onRunDiagnostic) return;
     try {
       this.onRunDiagnostic({
@@ -1824,6 +1874,8 @@ export class SessionSupervisor {
   private whenIdle(record: ManagedSessionRecord): void {
     this.runPendingReload(record);
     this.startQueuedMessageWhenIdle(record);
+    // After the queue had its chance to start the next message.
+    queueMicrotask(() => record.promptCacheKeeper?.plan());
   }
 
   /** Runs a deferred reload once the events of the turn that held it are delivered. */
@@ -2129,6 +2181,7 @@ export class SessionSupervisor {
       connectionResume: undefined,
       modelWait: undefined,
       consecutiveStalls: 0,
+      promptCacheKeeper: undefined,
     };
     return record;
   }
@@ -2161,6 +2214,8 @@ export class SessionSupervisor {
     record.runtime = undefined;
     record.session = undefined;
     record.sessionCommands = [];
+    record.promptCacheKeeper?.dispose();
+    record.promptCacheKeeper = undefined;
     // Release the lease before disposing so another writer can take
     // over promptly. Runs on every teardown path (close/remove/sync/rebind).
     await this.releaseSessionLease(record);
@@ -2332,6 +2387,7 @@ export class SessionSupervisor {
 
     record.session = session;
     this.monitorModelRequests(record, session);
+    this.keepPromptCache(record, session);
     // The old session's agent_settled will not reach this record any more.
     record.runAwaitingSettle = session.isStreaming;
     record.stopBeforeSettle = false;
@@ -3007,6 +3063,14 @@ export class SessionSupervisor {
   }
 
   private handleAgentEvent(record: ManagedSessionRecord, event: AgentSessionEvent): void {
+    if (
+      event.type === "entry_appended" &&
+      event.entry.type === "usage" &&
+      event.entry.kind === "cache_warm"
+    ) {
+      // After pi's own handling, so a restarted warming run is not replaced by its schedule.
+      queueMicrotask(() => record.promptCacheKeeper?.onWarmed());
+    }
     const mapped = this.mapAgentEvent(record, event);
     if (mapped.length === 0) {
       if (event.type === "agent_settled" || event.type === "compaction_end") {
@@ -3323,6 +3387,7 @@ export class SessionSupervisor {
       record.usage = readSessionUsage(
         session,
         provider ? this.planLimitsByProvider.get(provider) : undefined,
+        record.promptCacheKeeper?.state(),
       );
     } catch (error) {
       console.warn("[pi-sdk-driver] reading session usage failed", error);

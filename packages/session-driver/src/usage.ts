@@ -29,7 +29,61 @@ export interface SessionPromptCache {
   readonly expiresAt?: Timestamp;
   /** When pi's cache warmer plans its next refresh; absent when warming is not scheduled. */
   readonly nextRefreshAt?: Timestamp;
+  /** Retention tier of the entry: "short" (5 minutes on Anthropic) or "long" (1 hour). */
+  readonly tier?: PromptCacheTier;
+  /** Tier the next request will ask for, when it differs from the entry's tier. */
+  readonly nextTier?: PromptCacheTier;
+  /**
+   * Why the next request will not read the cache, when that is already known: the entry
+   * expired, or something changed since the last request. Absent while the entry is warm.
+   */
+  readonly coldReason?: PromptCacheColdReason;
+  /** Why the latest reply missed the cache, when it did and the cause is known. */
+  readonly lastMissReason?: PromptCacheColdReason;
+  /** pi-gui keeps the entry warm while idle until this time (its keep-alive window). */
+  readonly keepAliveUntil?: Timestamp;
+  /** pi-gui will compact this idle chat at this time, while its cache is still warm. */
+  readonly idleCompactionAt?: Timestamp;
 }
+
+export type PromptCacheTier = "short" | "long";
+
+/**
+ * Why a prompt cache entry cannot be read: it lapsed, or the request prefix changed. Caches are
+ * keyed by model, tools, system prompt, thinking settings and the exact message prefix.
+ */
+export type PromptCacheColdReason =
+  | "expired"
+  | "model"
+  | "thinking"
+  | "tools"
+  | "compaction"
+  | "retention";
+
+/** How pi-gui manages provider prompt caches. Saved by the desktop app, read per request. */
+export interface PromptCacheSettings {
+  /**
+   * "auto": Extended (1 hour) for Anthropic subscription sign-ins, Standard otherwise.
+   * "short": the provider's standard lifetime (5 minutes on Anthropic).
+   * "long": the extended lifetime where supported (1 hour on Anthropic).
+   */
+  readonly retention: "auto" | PromptCacheTier;
+  /**
+   * Keep an open, idle chat's cache warm for this many minutes after its last message.
+   * 0 turns keep-alive off. Standard (5 minute) caches are kept warm for at most 30 minutes.
+   */
+  readonly keepAliveMinutes: number;
+  /** Compact an idle chat above `idleCompactionTokens` just before its cache expires. */
+  readonly idleCompaction: boolean;
+  readonly idleCompactionTokens: number;
+}
+
+export const DEFAULT_PROMPT_CACHE_SETTINGS: PromptCacheSettings = {
+  retention: "auto",
+  keepAliveMinutes: 120,
+  idleCompaction: true,
+  idleCompactionTokens: 200_000,
+};
 
 /** One provider-reported plan limit window, such as a 5-hour or weekly limit. */
 export interface SessionPlanLimit {
@@ -49,6 +103,8 @@ export interface SessionUsageSnapshot {
   readonly context?: SessionContextUsage;
   /** Prompt tokens of the latest reply, for the cache hit rate. */
   readonly lastTurn?: SessionTokenCounts;
+  /** Milliseconds from sending the latest reply's request to its first streamed output. */
+  readonly lastTurnFirstOutputMs?: number;
   readonly cache: SessionPromptCache;
   /** Totals for the whole session, including compaction and cache-warming requests. */
   readonly totals: SessionTokenCounts & { readonly cost: number };
