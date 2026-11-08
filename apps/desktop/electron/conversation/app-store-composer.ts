@@ -188,6 +188,13 @@ export interface ConversationOwner {
   ): Promise<DesktopAppState>;
   composerSubmitNeedsSenderView(sessionRef: SessionRef | undefined, textInput: string): boolean;
   /**
+   * Compacts like /compact but leaves the composer draft alone, for "Compact first" before
+   * sending into a cold cache. Returns once compaction has started.
+   */
+  compactSessionKeepingDraft(sessionRef: SessionRef | undefined): Promise<DesktopAppState>;
+  /** Compacts an idle chat before its prompt cache expires; resolves when compaction ends. */
+  compactIdleSession(sessionRef: SessionRef): Promise<void>;
+  /**
    * Runs an extension command for a card button. It is not a user message: nothing is added
    * to the thread or taken from the composer, and the driver refuses anything that is not an
    * extension command. Throws on failure so the caller shows one kind of error.
@@ -237,6 +244,17 @@ export function createConversationOwner(store: ConversationOwnerHost): Conversat
     steerQueuedComposerMessage: (sessionRef, messageId) =>
       steerQueuedComposerMessage(store, sessionRef, messageId),
     submitComposer: (sessionRef, text, options) => submitComposer(store, sessionRef, text, options),
+    compactSessionKeepingDraft: async (sessionRef) => {
+      if (!sessionRef) throw new Error("Select a thread to compact.");
+      void compactSessionContext(store, sessionRef, "Compacting session context…");
+      return store.emit();
+    },
+    compactIdleSession: (sessionRef) =>
+      compactSessionContext(
+        store,
+        sessionRef,
+        "Compacting this idle chat before its prompt cache expires…",
+      ),
     runExtensionCommand: (sessionRef, command) => runExtensionCommand(store, sessionRef, command),
     composerSubmitNeedsSenderView: (sessionRef, text) =>
       sessionRef
@@ -1163,6 +1181,32 @@ function finishComposerCommand(
 ): DesktopAppState {
   store.setComposerDraftForSession(sessionRef, "", "command");
   return finishSessionChange(store, sessionRef, key, label, options);
+}
+
+/**
+ * Compact a session as /compact does, without touching its composer draft. Errors show on the
+ * session like a failed /compact; the promise resolves when compaction has ended either way.
+ */
+async function compactSessionContext(
+  store: ComposerStore,
+  sessionRef: SessionRef,
+  label: string,
+): Promise<void> {
+  const key = sessionKey(sessionRef);
+  finishSessionChange(store, sessionRef, key, label);
+  try {
+    await store.driver.compactSession(sessionRef);
+    await store.reloadTranscriptFromDriver(sessionRef);
+    finishSessionChange(store, sessionRef, key, "Compacted session context");
+  } catch (error) {
+    if (error instanceof Error && error.message === "Compaction cancelled") {
+      finishSessionChange(store, sessionRef, key, "Compaction cancelled");
+      return;
+    }
+    await Promise.resolve(store.withSessionError(sessionRef, error)).catch((reportError: unknown) =>
+      console.error("[main] compaction failed", reportError),
+    );
+  }
 }
 
 /** Record a session change in the transcript and sidebar without touching the composer. */

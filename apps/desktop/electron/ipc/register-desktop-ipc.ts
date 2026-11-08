@@ -121,6 +121,7 @@ type ConversationOwner = Pick<
   | "steerQueuedComposerMessage"
   | "updateComposerDraft"
   | "submitComposer"
+  | "compactSessionKeepingDraft"
   | "composerSubmitNeedsSenderView"
   | "runExtensionCommand"
   | "reportExtensionActionFailure"
@@ -942,6 +943,10 @@ export function registerDesktopIpc({
       ? run
       : immediate;
     return dispatch(event, () => owners.conversation.submitComposer(target, text, options));
+  });
+  ipcMain.handle(desktopIpc.compactSession, (event) => {
+    const target = windows.targetForSender(event.sender);
+    return run(event, () => owners.conversation.compactSessionKeepingDraft(target));
   });
   // Card buttons carry extension-authored data, so only the app's own frame may send them.
   handleMainFrame(

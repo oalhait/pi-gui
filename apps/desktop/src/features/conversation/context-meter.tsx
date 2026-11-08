@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type {
+  PromptCacheColdReason,
+  PromptCacheTier,
   SessionPlanLimit,
   SessionPromptCache,
   SessionUsageSnapshot,
@@ -78,13 +80,22 @@ export function ContextMeter({ usage }: ContextMeterProps) {
           </section>
           <section className="context-meter__section">
             <h3 className="context-meter__heading">Prompt cache</h3>
+            <CacheStatusRow cache={usage.cache} now={now} />
             {usage.lastTurn ? (
               <Row
                 label="Last turn"
-                value={`${formatPercent(cacheHitPercent(usage.lastTurn))} cached`}
+                value={`${formatPercent(cacheHitPercent(usage.lastTurn))} cached${
+                  usage.cache.lastMissReason
+                    ? ` · missed: ${COLD_REASON_LABELS[usage.cache.lastMissReason]}`
+                    : ""
+                }`}
               />
             ) : null}
+            {usage.lastTurnFirstOutputMs !== undefined ? (
+              <Row label="First output" value={formatSeconds(usage.lastTurnFirstOutputMs)} />
+            ) : null}
             <CacheRow cache={usage.cache} now={now} />
+            <KeepAliveRows cache={usage.cache} now={now} />
           </section>
           {usage.planLimits && usage.planLimits.limits.length > 0 ? (
             <section className="context-meter__section">
@@ -152,8 +163,80 @@ function CacheRow({ cache, now }: { readonly cache: SessionPromptCache; readonly
   );
 }
 
+/** Why the cache is cold, in the meter's words. */
+export const COLD_REASON_LABELS: Record<PromptCacheColdReason, string> = {
+  expired: "expired",
+  model: "model switched",
+  thinking: "thinking level changed",
+  tools: "tools changed",
+  compaction: "compacted",
+  retention: "lifetime changed",
+};
+
+function tierLabel(tier: PromptCacheTier | undefined): string {
+  return tier === "long" ? "1h" : tier === "short" ? "5m" : "";
+}
+
+function CacheStatusRow({
+  cache,
+  now,
+}: {
+  readonly cache: SessionPromptCache;
+  readonly now: number;
+}) {
+  const tier = tierLabel(cache.tier);
+  const expired = cache.expiresAt !== undefined && Date.parse(cache.expiresAt) <= now;
+  const reason = cache.coldReason ?? (expired ? "expired" : undefined);
+  const warm = !reason && cache.expiresAt !== undefined;
+  const state = reason ? `Cold · ${COLD_REASON_LABELS[reason]}` : warm ? "Warm" : "Not cached yet";
+  const next =
+    cache.nextTier && cache.nextTier !== cache.tier
+      ? ` · next write ${tierLabel(cache.nextTier)}`
+      : "";
+  return (
+    <Row
+      label={tier ? `${tier} cache` : "Status"}
+      value={`${state}${next}`}
+    />
+  );
+}
+
+function KeepAliveRows({
+  cache,
+  now,
+}: {
+  readonly cache: SessionPromptCache;
+  readonly now: number;
+}) {
+  const keepAliveIn = cache.keepAliveUntil ? Date.parse(cache.keepAliveUntil) - now : 0;
+  const compactIn = cache.idleCompactionAt ? Date.parse(cache.idleCompactionAt) - now : undefined;
+  return (
+    <>
+      {keepAliveIn > 0 ? (
+        <Row label="Kept warm while open" value={`for ${formatDuration(keepAliveIn)}`} />
+      ) : null}
+      {compactIn !== undefined ? (
+        <Row
+          label="Compacts while warm"
+          value={compactIn > 0 ? `in ${formatCountdown(compactIn)}` : "now"}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function formatSeconds(ms: number): string {
+  return ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`;
+}
+
 function hasCountdown(usage: SessionUsageSnapshot | undefined): boolean {
-  return Boolean(usage && (usage.cache.expiresAt || usage.cache.nextRefreshAt || usage.planLimits));
+  return Boolean(
+    usage &&
+      (usage.cache.expiresAt ||
+        usage.cache.nextRefreshAt ||
+        usage.cache.idleCompactionAt ||
+        usage.planLimits),
+  );
 }
 
 /** Current time; re-renders every second only while something on screen counts down. */

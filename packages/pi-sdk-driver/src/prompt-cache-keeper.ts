@@ -22,6 +22,11 @@ export interface PromptCacheHost {
   readonly presence: (sessionRef: SessionRef) => SessionPresence;
   /** Called when settings or presence change, so idle chats plan again. Returns unsubscribe. */
   readonly subscribe?: (listener: () => void) => () => void;
+  /**
+   * Compacts an idle chat the way the host shows /compact; resolves when compaction ends.
+   * Without it the driver compacts directly.
+   */
+  readonly compact?: (sessionRef: SessionRef) => Promise<void>;
 }
 
 /** What the keeper adds to a usage snapshot. */

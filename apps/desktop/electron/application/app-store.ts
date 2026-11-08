@@ -344,6 +344,7 @@ export class DesktopAppStore {
           this.promptCacheListeners.add(listener);
           return () => this.promptCacheListeners.delete(listener);
         },
+        compact: (sessionRef) => this.conversationOwner.compactIdleSession(sessionRef),
       },
       ...(options.generateThreadTitleOverride
         ? { generateThreadTitleOverride: options.generateThreadTitleOverride }
@@ -1267,6 +1268,11 @@ export class DesktopAppStore {
     options?: { readonly deliverAs?: "steer" | "followUp" },
   ): Promise<DesktopAppState> {
     return this.conversationOwner.submitComposer(sessionRef, textInput, options);
+  }
+
+  /** "Compact first": compact the thread like /compact, keeping what is in its composer. */
+  async compactSessionKeepingDraft(sessionRef: SessionRef | undefined): Promise<DesktopAppState> {
+    return this.conversationOwner.compactSessionKeepingDraft(sessionRef);
   }
 
   composerSubmitNeedsSenderView(sessionRef: SessionRef | undefined, textInput: string): boolean {

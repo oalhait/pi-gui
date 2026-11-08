@@ -130,3 +130,30 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+/* Above the composer of a large chat whose prompt cache is cold (cold-cache-notice.tsx). */
+.cold-cache-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 2px;
+  min-height: 24px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 82%, transparent 18%);
+}
+
+.cold-cache-notice__text {
+  flex: 1 1 180px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.cold-cache-notice__action {
+  flex-shrink: 0;
+  min-height: 24px;
+  padding: 2px 10px;
+  font-size: 12px;
+}

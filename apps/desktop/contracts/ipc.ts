@@ -211,6 +211,7 @@ export const desktopIpc = {
   setIntegratedTerminalShell: "pi-gui:set-integrated-terminal-shell",
   setModelStallTimeout: "pi-gui:set-model-stall-timeout",
   setPromptCacheSettings: "pi-gui:set-prompt-cache-settings",
+  compactSession: "pi-gui:compact-session",
   setEnableTransparency: "pi-gui:set-enable-transparency",
   terminalEnsurePanel: "pi-gui:terminal-ensure-panel",
   terminalGetPanel: "pi-gui:terminal-get-panel",
@@ -924,6 +925,8 @@ export interface PiDesktopApi {
   setIntegratedTerminalShell(shell: string): Promise<DesktopAppState>;
   setModelStallTimeout(seconds: number): Promise<DesktopAppState>;
   setPromptCacheSettings(settings: Partial<PromptCacheSettings>): Promise<DesktopAppState>;
+  /** Compacts the selected thread like /compact, keeping its composer draft ("Compact first"). */
+  compactSession(): Promise<DesktopAppState>;
   setEnableTransparency(enabled: boolean): Promise<DesktopAppState>;
   setThemePresetId(presetId: ThemePresetId): Promise<DesktopAppState>;
   ensureTerminalPanel(

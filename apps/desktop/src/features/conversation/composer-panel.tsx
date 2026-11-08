@@ -32,6 +32,7 @@ import type {
   ModelOnboardingSettingsSection,
 } from "../settings/model-onboarding";
 import { ContextMeter } from "./context-meter";
+import { ColdCacheNotice } from "./cold-cache-notice";
 import { ModelSelector } from "./model-selector";
 import { ExtensionNotices } from "../extensions/extension-notices";
 import { ExtensionFlagsBadge } from "../threads/extension-flags-selector";
@@ -172,10 +173,13 @@ export function ComposerPanel({
           activeSlashCommand={activeSlashCommand}
           activeSlashCommandMeta={activeSlashCommandMeta}
           topNotice={
-            <ModelOnboardingNoticeBanner
-              notice={modelOnboarding.notice}
-              onOpenSettings={onOpenModelSettings}
-            />
+            <>
+              <ModelOnboardingNoticeBanner
+                notice={modelOnboarding.notice}
+                onOpenSettings={onOpenModelSettings}
+              />
+              <ColdCacheNotice usage={usage} running={selectedSession.status === "running"} />
+            </>
           }
           composerDraft={composerDraft}
           setComposerDraft={setComposerDraft}
