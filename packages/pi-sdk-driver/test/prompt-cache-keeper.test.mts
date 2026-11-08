@@ -75,8 +75,7 @@ function fakeSession(options: { contextTokens: number; touchedAt: number }) {
     },
     modelRuntime: { isUsingSubscription: () => true },
     cacheWarmingStatus: undefined as
-      | { state: "scheduled" | "inactive"; nextWarmAt?: number }
-      | undefined,
+      { state: "scheduled" | "inactive"; nextWarmAt?: number } | undefined,
     getSessionStats: () => ({ contextUsage: { tokens: options.contextTokens } }),
     sessionManager: {
       getBranch: () => [

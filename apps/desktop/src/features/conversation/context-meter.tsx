@@ -193,12 +193,7 @@ function CacheStatusRow({
     cache.nextTier && cache.nextTier !== cache.tier
       ? ` · next write ${tierLabel(cache.nextTier)}`
       : "";
-  return (
-    <Row
-      label={tier ? `${tier} cache` : "Status"}
-      value={`${state}${next}`}
-    />
-  );
+  return <Row label={tier ? `${tier} cache` : "Status"} value={`${state}${next}`} />;
 }
 
 function KeepAliveRows({
@@ -232,10 +227,10 @@ function formatSeconds(ms: number): string {
 function hasCountdown(usage: SessionUsageSnapshot | undefined): boolean {
   return Boolean(
     usage &&
-      (usage.cache.expiresAt ||
-        usage.cache.nextRefreshAt ||
-        usage.cache.idleCompactionAt ||
-        usage.planLimits),
+    (usage.cache.expiresAt ||
+      usage.cache.nextRefreshAt ||
+      usage.cache.idleCompactionAt ||
+      usage.planLimits),
   );
 }
 

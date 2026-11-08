@@ -10,7 +10,11 @@ export interface RequestTimingData {
 
 /** The latest reply's saved time to first output, from the timing entries on a branch. */
 export function latestFirstOutputMs(
-  entries: readonly { readonly type: string; readonly customType?: string; readonly data?: unknown }[],
+  entries: readonly {
+    readonly type: string;
+    readonly customType?: string;
+    readonly data?: unknown;
+  }[],
 ): number | undefined {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];

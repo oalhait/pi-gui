@@ -53,12 +53,7 @@ export type PromptCacheTier = "short" | "long";
  * keyed by model, tools, system prompt, thinking settings and the exact message prefix.
  */
 export type PromptCacheColdReason =
-  | "expired"
-  | "model"
-  | "thinking"
-  | "tools"
-  | "compaction"
-  | "retention";
+  "expired" | "model" | "thinking" | "tools" | "compaction" | "retention";
 
 /** How pi-gui manages provider prompt caches. Saved by the desktop app, read per request. */
 export interface PromptCacheSettings {

@@ -1698,9 +1698,7 @@ export class SessionSupervisor {
       sessionRef: () => record.ref,
       host,
       isBusy: () =>
-        record.session !== session ||
-        record.compactionPending ||
-        hasWorkInFlight(record, session),
+        record.session !== session || record.compactionPending || hasWorkInFlight(record, session),
       compact: () => (host.compact ? host.compact(record.ref) : this.compactSession(record.ref)),
       onChanged: () => {
         if (record.session !== session) return;

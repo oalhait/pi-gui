@@ -16,7 +16,10 @@ const settings: PromptCacheSettings = DEFAULT_PROMPT_CACHE_SETTINGS;
 
 test("auto retention is Extended only for Anthropic subscription sign-ins", () => {
   const auto = { retention: "auto" } as const;
-  assert.equal(resolveRequestRetention(auto, { provider: "anthropic", subscription: true }), "long");
+  assert.equal(
+    resolveRequestRetention(auto, { provider: "anthropic", subscription: true }),
+    "long",
+  );
   assert.equal(
     resolveRequestRetention(auto, { provider: "anthropic", subscription: false }),
     "short",
@@ -24,7 +27,11 @@ test("auto retention is Extended only for Anthropic subscription sign-ins", () =
   assert.equal(resolveRequestRetention(auto, { provider: "openai", subscription: true }), "short");
   // pi's own PI_CACHE_RETENTION still applies under auto.
   assert.equal(
-    resolveRequestRetention(auto, { provider: "openai", subscription: false, envRetention: "long" }),
+    resolveRequestRetention(auto, {
+      provider: "openai",
+      subscription: false,
+      envRetention: "long",
+    }),
     "long",
   );
   // An explicit choice overrides both.
@@ -85,7 +92,12 @@ test("keep-alive warms an open chat inside its window when pi's economics say so
 });
 
 test("a 5-minute cache is kept warm for at most 30 idle minutes", () => {
-  const input = { settings, tier: "short" as const, lastUserMessageAt: 0, presence: "open" as const };
+  const input = {
+    settings,
+    tier: "short" as const,
+    lastUserMessageAt: 0,
+    presence: "open" as const,
+  };
   assert.equal(keepAliveUntil(input), 30 * MIN);
   assert.equal(keepAliveUntil({ ...input, tier: "long" }), 120 * MIN);
   assert.equal(keepAliveUntil({ ...input, presence: "background" }), undefined);
@@ -150,7 +162,10 @@ test("cold reasons name what changed, then expiry", () => {
     }),
     undefined,
   );
-  assert.equal(detectColdReason({ ...base, eventsSinceTouch: [{ type: "tools_change" }] }), "tools");
+  assert.equal(
+    detectColdReason({ ...base, eventsSinceTouch: [{ type: "tools_change" }] }),
+    "tools",
+  );
   assert.equal(
     detectColdReason({
       ...base,

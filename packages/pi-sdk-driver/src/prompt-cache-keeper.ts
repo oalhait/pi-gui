@@ -1,9 +1,5 @@
 import type { AgentSession, ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import type {
-  PromptCacheSettings,
-  PromptCacheTier,
-  SessionRef,
-} from "@pi-gui/session-driver";
+import type { PromptCacheSettings, PromptCacheTier, SessionRef } from "@pi-gui/session-driver";
 import { installCacheWarmerSeam, type CacheWarmerSeam } from "./compat/pi-cache-warmer.js";
 import {
   keepAliveDecision,
@@ -38,6 +34,9 @@ export interface PromptCacheKeeperState {
   readonly keepAliveUntil: number | undefined;
   readonly idleCompactionAt: number | undefined;
 }
+
+/** How often a busy chat is looked at again for its idle point. */
+const IDLE_RECHECK_MS = 1_000;
 
 interface Timers {
   readonly now: () => number;
@@ -81,6 +80,7 @@ export class PromptCacheKeeper {
   private readonly unsubscribeHost: (() => void) | undefined;
   private touchTier: PromptCacheTier | undefined;
   private compactionTimer: unknown;
+  private recheckTimer: unknown;
   private idleCompactionAt: number | undefined;
   private compacting = false;
   private disposed = false;
@@ -165,6 +165,9 @@ export class PromptCacheKeeper {
   /** The chat went idle, settings changed or the chat was opened: plan the idle compaction. */
   plan(keepAliveStopped = false): void {
     if (this.disposed) return;
+    // pi settles a run before the driver's own send and queue bookkeeping ends: look again
+    // once that is done, so the idle point is not missed.
+    if (this.deps.isBusy() && !this.compacting) this.recheckWhenIdle();
     const previous = this.idleCompactionAt;
     const at = this.computeCompactionAt(keepAliveStopped);
     if (at !== previous) {
@@ -183,6 +186,8 @@ export class PromptCacheKeeper {
   dispose(): void {
     this.disposed = true;
     this.clearCompactionTimer();
+    if (this.recheckTimer !== undefined) this.timers.clearTimeout(this.recheckTimer);
+    this.recheckTimer = undefined;
     this.unsubscribeHost?.();
     this.seam?.dispose();
   }
@@ -236,6 +241,14 @@ export class PromptCacheKeeper {
       this.idleCompactionAt = undefined;
       this.deps.onChanged();
     }
+  }
+
+  private recheckWhenIdle(): void {
+    if (this.recheckTimer !== undefined) return;
+    this.recheckTimer = this.timers.setTimeout(() => {
+      this.recheckTimer = undefined;
+      this.plan();
+    }, IDLE_RECHECK_MS);
   }
 
   private clearCompactionTimer(): void {

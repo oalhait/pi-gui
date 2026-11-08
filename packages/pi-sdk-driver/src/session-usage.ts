@@ -123,8 +123,7 @@ function promptCache(
   const expiresAtMs =
     ttlMs !== undefined && touchedAtMs !== undefined ? touchedAtMs + ttlMs : undefined;
   const compat = model.compat as
-    | { supportsMidConvoToolChanges?: boolean; supportsMidConvoEffort?: boolean }
-    | undefined;
+    { supportsMidConvoToolChanges?: boolean; supportsMidConvoEffort?: boolean } | undefined;
   const toolChangesKeepCache = compat?.supportsMidConvoToolChanges === true;
   const thinkingChangesKeepCache = compat?.supportsMidConvoEffort === true;
   const coldReason =
@@ -182,19 +181,21 @@ function lastReplyMissReason(
   }
   const tier: PromptCacheTier = previous.cacheWrite1h > 0 ? "long" : "short";
   const ttlMs = promptCacheTtlMs(model, tier);
-  return detectColdReason({
-    // Judge the gap at the moment the reply was requested.
-    now: reply.requestedAtMs,
-    eventsSinceTouch: [
-      ...cacheBreakEvents(branch, previous.index + 1, reply.index),
-      ...(previous.model !== reply.model ? [{ type: "model_change" as const }] : []),
-    ],
-    expiresAt: ttlMs !== undefined ? touchedAt + ttlMs : undefined,
-    tier,
-    nextTier: reply.cacheWrite1h > 0 ? "long" : tier,
-    toolChangesKeepCache,
-    thinkingChangesKeepCache,
-  }) ?? (ttlMs === undefined ? undefined : "expired");
+  return (
+    detectColdReason({
+      // Judge the gap at the moment the reply was requested.
+      now: reply.requestedAtMs,
+      eventsSinceTouch: [
+        ...cacheBreakEvents(branch, previous.index + 1, reply.index),
+        ...(previous.model !== reply.model ? [{ type: "model_change" as const }] : []),
+      ],
+      expiresAt: ttlMs !== undefined ? touchedAt + ttlMs : undefined,
+      tier,
+      nextTier: reply.cacheWrite1h > 0 ? "long" : tier,
+      toolChangesKeepCache,
+      thinkingChangesKeepCache,
+    }) ?? (ttlMs === undefined ? undefined : "expired")
+  );
 }
 
 /** Session events in `branch[from, to)` that change the provider's cache key. */

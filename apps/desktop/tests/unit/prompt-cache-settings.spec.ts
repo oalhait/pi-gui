@@ -39,9 +39,7 @@ test("an invalid prompt cache settings file falls back to defaults", async () =>
   const path = join(userData, PROMPT_CACHE_SETTINGS_FILE);
   await writeFile(path, JSON.stringify({ version: 1, retention: "forever" }));
   expect(await readPromptCacheSettings(userData)).toEqual(DEFAULT_PROMPT_CACHE_SETTINGS);
-  await expect(
-    writePromptCacheSettings(userData, DEFAULT_PROMPT_CACHE_SETTINGS),
-  ).rejects.toThrow();
+  await expect(writePromptCacheSettings(userData, DEFAULT_PROMPT_CACHE_SETTINGS)).rejects.toThrow();
   expect(await readFile(path, "utf8")).toContain("forever");
 });
 
