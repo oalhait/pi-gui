@@ -224,6 +224,9 @@ test("an idle chat is compacted before its cache expires, only above the thresho
     const bigTouch = sessionRequests(server, "big again").at(-1)?.receivedAt ?? 0;
     const summaries = () => server.requests.filter((request) => request.summary);
     await expect.poll(() => summaries().length, { timeout: 30_000 }).toBeGreaterThan(0);
+    // pi's summary request uses its own system prompt and no cache breakpoints, so it does not
+    // read the warm prefix (see the upstream proposal for cache-safe compaction).
+    expect(cacheControls(summaries()[0]?.body)).toEqual([]);
     const after = (summaries()[0]?.receivedAt ?? 0) - bigTouch;
     expect(after).toBeGreaterThan(3_000);
     // Before the 20 s cache expiry.

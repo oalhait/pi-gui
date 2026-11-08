@@ -78,6 +78,7 @@ function fakeSession(options: { contextTokens: number; touchedAt: number }) {
       { state: "scheduled" | "inactive"; nextWarmAt?: number } | undefined,
     getSessionStats: () => ({ contextUsage: { tokens: options.contextTokens } }),
     sessionManager: {
+      getSessionId: () => "s",
       getBranch: () => [
         {
           type: "message",
@@ -144,6 +145,9 @@ test("every session request asks for the chosen retention tier", () => {
   // The change applies to the next request, without a restart.
   assert.deepEqual(requests.at(-1), { sessionId: "s", cacheRetention: "short" });
   assert.equal(keeper.state().nextTier, "short");
+  // A compaction summary keeps pi's own choice (no caching) and its own session id.
+  session.agent.streamFunction({}, {}, { sessionId: "summary", cacheRetention: "none" });
+  assert.deepEqual(requests.at(-1), { sessionId: "summary", cacheRetention: "none" });
   keeper.dispose();
 });
 

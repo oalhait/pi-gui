@@ -286,13 +286,21 @@ export class PromptCacheKeeper {
   /**
    * Ask every model request of the session for the chosen tier. pi's request options carry
    * `cacheRetention` through to the provider and to its cache warmer, so the tier, the warmer's
-   * refresh point and the expiry shown all agree. Compaction and title requests do not pass
-   * through here.
+   * refresh point and the expiry shown all agree. Compaction summaries pass through here
+   * with their own retention and are left alone.
    */
   private wrapStreamFunction(): void {
     const agent = this.deps.session.agent;
     const original: StreamFunction = agent.streamFunction;
     const wrapped = ((model, context, options) => {
+      // pi's compaction and summary requests choose their own retention ("none") and session
+      // id; they neither use nor replace the session's cache entry.
+      if (
+        options?.cacheRetention !== undefined ||
+        options?.sessionId !== this.deps.session.sessionManager.getSessionId()
+      ) {
+        return original(model, context, options);
+      }
       const tier = this.nextTier();
       this.touchTier = tier;
       this.heldOverSettle = false;
