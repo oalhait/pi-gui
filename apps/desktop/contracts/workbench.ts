@@ -64,6 +64,14 @@ export interface SaveTaskWorkbenchTemplateInput {
   readonly sequence: number;
 }
 
+/**
+ * A file tab's path is workspace-relative inside its workspace and absolute outside it, where the
+ * tab is read-only. Tab IDs follow: `file:docs/a.md`, `file:/Users/me/notes.md`.
+ */
+export function isOutsideFilePath(path: string): boolean {
+  return /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
+}
+
 export function toolRefId(tool: ToolRef): string {
   switch (tool.kind) {
     case "extension":

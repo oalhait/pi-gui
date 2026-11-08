@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import ignore from "ignore";
 import type { WorkspaceFilePreview } from "../../../contracts/ipc";
 import { isolatedGitEnvironment } from "./git-environment";
-import { resolveExistingWorkspacePath } from "./workspace-paths";
+import { resolveViewableFile, type ViewableFilePolicy } from "./viewable-files";
 
 const fileCache = new Map<string, { files: string[]; timestamp: number }>();
 const CACHE_TTL_MS = 30_000;
@@ -41,17 +41,23 @@ export async function listWorkspaceFiles(
   return files;
 }
 
+/**
+ * A bounded preview of a file for a side pane tab. `filePath` is workspace-relative or absolute;
+ * the result's `path` is what the tab stores (see `resolveViewableFile`).
+ */
 export async function readWorkspaceFile(
   workspacePath: string,
   filePath: string,
+  policy: ViewableFilePolicy,
 ): Promise<WorkspaceFilePreview> {
-  const resolved = await resolveExistingWorkspacePath(workspacePath, filePath);
-  const handle = await open(resolved, "r");
+  const file = await resolveViewableFile(workspacePath, filePath, policy);
+  const handle = await open(file.realPath, "r");
   try {
     const stats = await handle.stat();
     if (!stats.isFile()) {
       return {
-        path: filePath,
+        path: file.path,
+        outside: file.outside,
         content: "",
         truncated: false,
         binary: true,
@@ -67,7 +73,8 @@ export async function readWorkspaceFile(
     const binary = text === undefined;
 
     return {
-      path: filePath,
+      path: file.path,
+      outside: file.outside,
       content: text ?? "",
       truncated: bytesRead > MAX_PREVIEW_BYTES || stats.size > MAX_PREVIEW_BYTES,
       binary,

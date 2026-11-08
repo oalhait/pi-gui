@@ -1054,6 +1054,21 @@ export function registerDesktopIpc({
   });
 
   registerWorkspaceFileIpc(windows, owners.workspace, capabilities);
+  // A file tab may show any readable file outside the workspace (minus sensitive locations), so
+  // reads and reveals accept only the app's main frame, never an extension iframe.
+  const fileTabRequest = (raw: unknown) => {
+    const input = expectRecord(raw, "file");
+    const workspaceId = expectNonEmptyString(input.workspaceId, "workspaceId");
+    const workspacePath = owners.workspace.getWorkspacePath(workspaceId);
+    if (!workspacePath) throw new Error(`Unknown workspace: ${workspaceId}`);
+    return { workspacePath, filePath: expectNonEmptyString(input.filePath, "filePath") };
+  };
+  handleMainFrame(desktopIpc.readWorkspaceFile, fileTabRequest, ({ workspacePath, filePath }) =>
+    capabilities.readWorkspaceFile(workspacePath, filePath),
+  );
+  handleMainFrame(desktopIpc.revealWorkspaceFile, fileTabRequest, ({ workspacePath, filePath }) =>
+    capabilities.revealWorkspaceFile(workspacePath, filePath),
+  );
   handleMainFrame(
     desktopIpc.openWorkspaceImage,
     (raw) => {
@@ -1226,30 +1241,6 @@ function registerWorkspaceFileIpc(
       }
       const options = expectWorkspaceFileListOptions(rawOptions);
       return capabilities.listWorkspaceFiles(workspacePath, options);
-    },
-  );
-  ipcMain.handle(
-    desktopIpc.readWorkspaceFile,
-    async (event, rawWorkspaceId: unknown, rawFilePath: unknown) => {
-      windows.windowForSender(event.sender);
-      const workspaceId = expectNonEmptyString(rawWorkspaceId, "workspaceId");
-      const workspacePath = workspace.getWorkspacePath(workspaceId);
-      if (!workspacePath) {
-        throw new Error(`Unknown workspace: ${workspaceId}`);
-      }
-      return capabilities.readWorkspaceFile(workspacePath, expectString(rawFilePath, "filePath"));
-    },
-  );
-  ipcMain.handle(
-    desktopIpc.revealWorkspaceFile,
-    async (event, rawWorkspaceId: unknown, rawFilePath: unknown) => {
-      windows.windowForSender(event.sender);
-      const workspaceId = expectNonEmptyString(rawWorkspaceId, "workspaceId");
-      const workspacePath = workspace.getWorkspacePath(workspaceId);
-      if (!workspacePath) {
-        throw new Error(`Unknown workspace: ${workspaceId}`);
-      }
-      await capabilities.revealWorkspaceFile(workspacePath, expectString(rawFilePath, "filePath"));
     },
   );
   ipcMain.handle(desktopIpc.getChangedFiles, async (event, rawWorkspaceId: unknown) => {

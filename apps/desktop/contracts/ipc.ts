@@ -492,7 +492,10 @@ export type ChangedFilesResult =
     };
 
 export interface WorkspaceFilePreview {
+  /** The tab path: workspace-relative inside the workspace, absolute outside it. */
   readonly path: string;
+  /** Outside the chat's workspace: shown read-only with its location. */
+  readonly outside: boolean;
   readonly content: string;
   readonly truncated: boolean;
   readonly binary: boolean;

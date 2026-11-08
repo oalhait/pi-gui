@@ -6,6 +6,7 @@ import {
   fileTabLabels,
   formatByteSize,
   isMarkdownPath,
+  resolveMarkdownFileLink,
   siblingPath,
 } from "../../src/features/workbench/file-workbench-state";
 import { imageTypeForPath, imageTypeLabel } from "../../contracts/workspace-images";
@@ -61,4 +62,31 @@ test("flipping images stops at either end of the folder", () => {
   expect(siblingPath(siblings, "a.png", -1)).toBeUndefined();
   expect(siblingPath(siblings, "c.png", 1)).toBeUndefined();
   expect(siblingPath(siblings, "missing.png", 1)).toBeUndefined();
+});
+
+test("Markdown links resolve against the file's own folder, inside or outside the workspace", () => {
+  const workspace = "/Users/me/Library/Application Support/pi/chats";
+  expect(
+    resolveMarkdownFileLink("llm-prompt-caching.md", "/repo/docs/research/harness.md", workspace),
+  ).toBe("/repo/docs/research/llm-prompt-caching.md");
+  expect(
+    resolveMarkdownFileLink(
+      "../architecture.md#owners",
+      "/repo/docs/research/harness.md",
+      workspace,
+    ),
+  ).toBe("/repo/docs/architecture.md");
+  expect(resolveMarkdownFileLink("other%20file.md", "notes/a.md", workspace)).toBe(
+    `${workspace}/notes/other file.md`,
+  );
+  expect(resolveMarkdownFileLink("/abs/x.md", "notes/a.md", workspace)).toBe("/abs/x.md");
+  for (const href of [
+    "https://example.com",
+    "#section",
+    "mailto:a@b.c",
+    "//cdn/x.js",
+    "",
+    undefined,
+  ])
+    expect(resolveMarkdownFileLink(href, "notes/a.md", workspace)).toBeNull();
 });

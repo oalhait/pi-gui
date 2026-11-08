@@ -21,7 +21,7 @@ function assistantMessage(workspacePath: string): string {
     "[Implementation](src/app.ts#L3) uses a hash.",
     "Column [notes](notes.md:2:4).",
     `Absolute ${workspacePath}/src/app.ts:3 is in this workspace.`,
-    "Outside /etc/hosts:1 stays plain.",
+    "Outside /etc/hosts:1 opens read-only.",
     "Missing missing.ts:2 is absent.",
     "Ignored secret.txt:1 is gitignored.",
     "Long src/long.ts:350 sits far down.",
@@ -129,8 +129,7 @@ test("assistant file lines open in the Files panel and web links stay external",
     await expect(user.getByTestId("workspace-file-link")).toHaveCount(0);
     await expect(assistant.locator("pre").getByTestId("workspace-file-link")).toHaveCount(0);
     await expect(assistant.locator("pre")).toContainText("src/app.ts:3");
-    await expect(fileButton(assistant, "/etc/hosts:1")).toHaveCount(0);
-    await expect(assistant).toContainText("/etc/hosts:1");
+    await expect(fileButton(assistant, "/etc/hosts:1")).toHaveCount(1);
 
     await assistant.getByRole("link", { name: "Docs" }).click();
     await expect.poll(openedExternalUrls).toEqual(["https://example.com/docs"]);
@@ -213,6 +212,11 @@ test("assistant file lines open in the Files panel and web links stay external",
       window.locator('.file-workbench__tree-row--file[data-file-path="secret.txt"]'),
     ).toHaveCount(0);
     await expect(window.getByTestId("file-line-mark")).toContainText("ignored secret line");
+
+    // A file outside the workspace opens in its own read-only tab.
+    await fileButton(assistant, "/etc/hosts:1").click();
+    await expect(window.getByTestId("file-editor")).toHaveAttribute("data-path", "/etc/hosts");
+    await expect(window.getByTestId("file-editor-outside")).toContainText("Outside this project");
   } finally {
     await harness.close();
   }

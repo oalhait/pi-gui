@@ -7,10 +7,12 @@ import { CopyIcon, WorktreeIcon } from "../../ui/icons";
 import { HighlightedLine } from "../../ui/highlighted-line";
 import { MAX_HIGHLIGHTED_LINES, extensionToLanguage } from "../../ui/syntax-highlight";
 import { imageTypeForPath, type WorkspaceImageResult } from "../../../contracts/workspace-images";
+import { isOutsideFilePath } from "../../../contracts/workbench";
 import {
   breadcrumbSegments,
   formatByteSize,
   isMarkdownPath,
+  resolveMarkdownFileLink,
   type FileLineMark,
 } from "./file-workbench-state";
 import { FileImageViewer } from "./file-image-viewer";
@@ -28,6 +30,33 @@ interface FileEditorPaneProps {
   readonly refreshNonce: number;
   /** Shows another file in this tab, such as the next image in the folder. */
   readonly onNavigate: (path: string) => void;
+  /** Opens a file a Markdown link points to (absolute path) in its own tab. */
+  readonly onOpenLink?: (path: string) => void;
+}
+
+function fileMarkdownComponents(openLink: (href: string | undefined) => (() => void) | null) {
+  return {
+    ...FILE_MARKDOWN_COMPONENTS,
+    a: ({ href, children }: { href?: string; children?: ReactNode }) => {
+      const open = openLink(href);
+      return open ? (
+        <a
+          data-testid="file-markdown-file-link"
+          href={href}
+          onClick={(event) => {
+            event.preventDefault();
+            open();
+          }}
+        >
+          {children}
+        </a>
+      ) : (
+        <a href={href} rel="noreferrer" target="_blank">
+          {children}
+        </a>
+      );
+    },
+  };
 }
 
 const FILE_MARKDOWN_COMPONENTS = {
@@ -61,7 +90,19 @@ export function FileEditorPane({
   lineNonce,
   refreshNonce,
   onNavigate,
+  onOpenLink,
 }: FileEditorPaneProps) {
+  const outside = isOutsideFilePath(activePath);
+  const markdownComponents = useMemo(
+    () =>
+      fileMarkdownComponents((href) => {
+        const target = onOpenLink
+          ? resolveMarkdownFileLink(href, activePath, workspace.path)
+          : null;
+        return target && onOpenLink ? () => onOpenLink(target) : null;
+      }),
+    [activePath, onOpenLink, workspace.path],
+  );
   const [preview, setPreview] = useState<WorkspaceFilePreview | null>(null);
   const [image, setImage] = useState<WorkspaceImageResult | null>(null);
   const [viewerError, setViewerError] = useState<string | null>(null);
@@ -162,6 +203,7 @@ export function FileEditorPane({
       aria-label="Open file"
       className="side-panel file-editor"
       data-path={activePath}
+      data-outside={outside ? "" : undefined}
       data-refresh={settledRefresh ?? undefined}
       data-state={viewerLoading ? "loading" : missing ? "missing" : viewerError ? "error" : "ready"}
       data-testid="file-editor"
@@ -231,9 +273,22 @@ export function FileEditorPane({
           </button>
         </div>
       </div>
+      {outside ? (
+        <div
+          className="file-editor__outside"
+          data-testid="file-editor-outside"
+          role="note"
+          title={`${activePath} is outside this chat's project folder. pi-gui shows it read-only.`}
+        >
+          <strong>Outside this project</strong>
+          <span aria-hidden="true">·</span>
+          <span className="file-editor__outside-path">{activePath}</span>
+        </div>
+      ) : null}
       <div className="file-editor__body">
         {renderEditorBody({
           activePath,
+          markdownComponents,
           image: showImage ? image : null,
           lineMark: showSource ? lineMark : null,
           markdown,
@@ -251,6 +306,7 @@ export function FileEditorPane({
 
 function renderEditorBody({
   activePath,
+  markdownComponents,
   image,
   lineMark,
   markdown,
@@ -262,6 +318,7 @@ function renderEditorBody({
   viewerLoading,
 }: {
   readonly activePath: string;
+  readonly markdownComponents: ReturnType<typeof fileMarkdownComponents>;
   readonly image: WorkspaceImageResult | null;
   readonly lineMark: FileLineMark | null;
   readonly markdown: boolean;
@@ -325,7 +382,7 @@ function renderEditorBody({
   return (
     <>
       {markdown && !showSource ? (
-        <FileMarkdown text={preview.content} />
+        <FileMarkdown components={markdownComponents} text={preview.content} />
       ) : (
         <SourceView content={preview.content} lineMark={lineMark} path={activePath} />
       )}
@@ -347,10 +404,16 @@ function CannotPreview({ detail }: { readonly detail: string }) {
   );
 }
 
-function FileMarkdown({ text }: { readonly text: string }) {
+function FileMarkdown({
+  text,
+  components,
+}: {
+  readonly text: string;
+  readonly components: ReturnType<typeof fileMarkdownComponents>;
+}) {
   return (
     <div className="file-editor__markdown message__content" data-testid="file-workbench-preview">
-      <ReactMarkdown remarkPlugins={FILE_MARKDOWN_PLUGINS} components={FILE_MARKDOWN_COMPONENTS}>
+      <ReactMarkdown remarkPlugins={FILE_MARKDOWN_PLUGINS} components={components}>
         {text}
       </ReactMarkdown>
     </div>

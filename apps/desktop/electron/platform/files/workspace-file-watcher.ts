@@ -3,7 +3,7 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { WorkspaceFileChange } from "../../../contracts/ipc";
 import { MAX_WORKBENCH_FILE_TABS } from "../../../contracts/workbench";
-import { resolveWorkspacePath } from "./workspace-paths";
+import { resolveViewablePath, type ViewableFilePolicy } from "./viewable-files";
 
 /** Watches only a single file or folder entry, never a tree. */
 export type WatchFactory = (
@@ -28,6 +28,8 @@ interface WatchedFile {
   readonly owner: Subscription;
   readonly path: string;
   readonly absolute: string;
+  /** The highest folder a missing file waits on: the workspace root, or the filesystem root. */
+  readonly stop: string;
   /** `missing`, or the identity and timestamps the last check saw. */
   signature: string;
   file?: { readonly signature: string; readonly handle: { close(): void } };
@@ -71,7 +73,7 @@ async function isFolder(absolute: string): Promise<boolean> {
  * Watches the files a window shows in tabs, so each tab can re-read its file when it changes on
  * disk. Each file has its own watch plus a shared watch on its folder, which sees atomic
  * temp-file-and-rename writes and a file that reappears. A file whose folder is gone waits on its
- * nearest existing folder inside the workspace. Changes are debounced and compared against the
+ * nearest existing folder inside the workspace (or, for a file outside it, on the disk). Changes are debounced and compared against the
  * file's identity, size and timestamps, so a read or a duplicate event never reports a change.
  */
 export class WorkspaceFileWatcher {
@@ -81,6 +83,7 @@ export class WorkspaceFileWatcher {
 
   constructor(
     private readonly emit: (key: number, change: WorkspaceFileChange) => void,
+    private readonly policy: ViewableFilePolicy,
     private readonly watchEntry: WatchFactory = nativeWatch,
     private readonly debounceMs = 150,
   ) {}
@@ -143,12 +146,16 @@ export class WorkspaceFileWatcher {
       this.release(key);
       subscription = undefined;
     }
-    const wanted = new Map<string, string>();
+    const wanted = new Map<string, { absolute: string; stop: string }>();
     for (const filePath of paths.slice(0, MAX_WORKBENCH_FILE_TABS)) {
       try {
-        wanted.set(filePath, resolveWorkspacePath(root, filePath));
+        const resolved = resolveViewablePath(root, filePath, this.policy);
+        wanted.set(filePath, {
+          absolute: resolved.absolute,
+          stop: resolved.outside ? path.parse(resolved.absolute).root : root,
+        });
       } catch {
-        // Outside the workspace: never watched.
+        // A sensitive location: never watched.
       }
     }
     if (!subscription) {
@@ -163,12 +170,13 @@ export class WorkspaceFileWatcher {
       }
     }
     const added: WatchedFile[] = [];
-    for (const [filePath, absolute] of wanted) {
+    for (const [filePath, { absolute, stop }] of wanted) {
       if (subscription.files.has(filePath)) continue;
       const file: WatchedFile = {
         owner: subscription,
         path: filePath,
         absolute,
+        stop,
         signature: "missing",
         closed: false,
       };
@@ -227,11 +235,7 @@ export class WorkspaceFileWatcher {
       }
     }
     let folder = path.dirname(file.absolute);
-    while (
-      folder !== file.owner.root &&
-      folder.startsWith(file.owner.root) &&
-      !(await isFolder(folder))
-    )
+    while (folder !== file.stop && folder.startsWith(file.stop) && !(await isFolder(folder)))
       folder = path.dirname(folder);
     if (file.closed || file.folder === folder) return false;
     this.leaveFolder(file);

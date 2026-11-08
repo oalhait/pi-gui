@@ -10,7 +10,11 @@ import {
   type WorkspaceImageResult,
 } from "../../../contracts/workspace-images";
 import { TOOL_IMAGE_SCHEME } from "../../../contracts/tool-output-images";
-import { resolveExistingWorkspacePath, resolveWorkspacePath } from "./workspace-paths";
+import {
+  resolveViewableFile,
+  resolveViewablePath,
+  type ViewableFilePolicy,
+} from "./viewable-files";
 
 const SNIFF_BYTES = 4096;
 const MAX_TOKENS = 256;
@@ -62,9 +66,10 @@ interface CheckedImage {
 async function checkImage(
   workspacePath: string,
   filePath: string,
+  policy: ViewableFilePolicy,
 ): Promise<CheckedImage | Extract<WorkspaceImageResult, { kind: "unsupported" }>> {
   const named = imageTypeForPath(filePath);
-  const realPath = await resolveExistingWorkspacePath(workspacePath, filePath);
+  const { realPath } = await resolveViewableFile(workspacePath, filePath, policy);
   const handle = await open(realPath, "r");
   try {
     const stats = await handle.stat();
@@ -81,20 +86,27 @@ async function checkImage(
   }
 }
 
-/** Image files beside `filePath`, as workspace paths, at most `limit` around it. */
+/**
+ * Image files beside `filePath`, as tab paths (workspace-relative, or absolute for a file outside
+ * the workspace), at most `limit` around it. Sensitive files are never listed.
+ */
 export async function siblingImagePaths(
   workspacePath: string,
   filePath: string,
+  policy: ViewableFilePolicy,
   limit = MAX_WORKSPACE_IMAGE_SIBLINGS,
 ): Promise<string[]> {
-  const normalized = filePath.split(path.sep).join("/");
-  const slash = normalized.lastIndexOf("/");
-  const folder = slash < 0 ? "" : normalized.slice(0, slash);
+  const outside = path.isAbsolute(filePath);
+  const normalized = outside ? filePath : filePath.split(path.sep).join("/");
+  const separator = outside ? path.sep : "/";
+  const slash = normalized.lastIndexOf(separator);
+  const folder = slash < 0 ? "" : normalized.slice(0, slash) || separator;
   let names: string[];
   try {
-    const entries = await readdir(resolveWorkspacePath(workspacePath, folder || "."), {
-      withFileTypes: true,
-    });
+    const entries = await readdir(
+      resolveViewablePath(workspacePath, folder || ".", policy).absolute,
+      { withFileTypes: true },
+    );
     names = entries
       .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && imageTypeForPath(entry.name))
       .map((entry) => entry.name);
@@ -102,7 +114,15 @@ export async function siblingImagePaths(
     names = [];
   }
   const paths = names
-    .map((name) => (folder ? `${folder}/${name}` : name))
+    .map((name) => (outside ? path.join(folder, name) : folder ? `${folder}/${name}` : name))
+    .filter((candidate) => {
+      try {
+        resolveViewablePath(workspacePath, candidate, policy);
+        return true;
+      } catch {
+        return false;
+      }
+    })
     .sort((left, right) => left.localeCompare(right, undefined, { numeric: true }));
   if (!paths.includes(normalized)) return [normalized];
   if (paths.length <= limit) return paths;
@@ -119,19 +139,22 @@ interface ImageGrant {
 }
 
 /**
- * Serves workspace image files to the window that asked for them. Each open returns a fresh,
- * unguessable URL; a request re-resolves the path inside the workspace, re-checks the size cap and
- * bytes, and serves the file only as the image type it was granted as.
+ * Serves image files of a window's file tabs to that window, including files outside the
+ * workspace that the sensitive-path rule allows. Each open returns a fresh, unguessable URL; a
+ * request re-resolves the path under the same rule, re-checks the size cap and bytes, and serves
+ * the file only as the image type it was granted as.
  */
 export class WorkspaceImageServer {
   private readonly grants = new Map<string, ImageGrant>();
+
+  constructor(private readonly policy: ViewableFilePolicy) {}
 
   async open(
     windowId: number,
     workspacePath: string,
     filePath: string,
   ): Promise<WorkspaceImageResult> {
-    const checked = await checkImage(workspacePath, filePath);
+    const checked = await checkImage(workspacePath, filePath, this.policy);
     if ("kind" in checked) return checked;
     const token = randomBytes(24).toString("base64url");
     this.grants.set(token, { windowId, workspacePath, filePath, mimeType: checked.mimeType });
@@ -145,7 +168,7 @@ export class WorkspaceImageServer {
       src: `${TOOL_IMAGE_SCHEME}://${WORKSPACE_IMAGE_HOST}/${token}`,
       mimeType: checked.mimeType,
       sizeBytes: checked.sizeBytes,
-      siblings: await siblingImagePaths(workspacePath, filePath),
+      siblings: await siblingImagePaths(workspacePath, filePath, this.policy),
     };
   }
 
@@ -162,7 +185,7 @@ export class WorkspaceImageServer {
       url.host === WORKSPACE_IMAGE_HOST ? this.grants.get(url.pathname.slice(1)) : undefined;
     if (!grant) return new Response("Not found", { status: 404 });
     try {
-      const checked = await checkImage(grant.workspacePath, grant.filePath);
+      const checked = await checkImage(grant.workspacePath, grant.filePath, this.policy);
       if ("kind" in checked || checked.mimeType !== grant.mimeType)
         return new Response("Not found", { status: 404 });
       const handle = await open(checked.realPath, "r");

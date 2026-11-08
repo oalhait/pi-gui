@@ -30,10 +30,7 @@ interface DiffPanelProps {
   readonly contexts: readonly FileWorkbenchContext[];
   readonly selection: DiffPanelSelection;
   readonly onSelectionChange: (selection: DiffPanelSelection) => void;
-  readonly onOpenFile: (file: {
-    readonly workspaceId: string;
-    readonly path: string;
-  }) => void | Promise<void>;
+  readonly onOpenFile: (file: { readonly workspaceId: string; readonly path: string }) => unknown;
 }
 
 export function DiffPanel({

@@ -313,6 +313,32 @@
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+.file-editor__outside {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--muted-strong);
+  font-size: 11px;
+}
+
+.file-editor__outside strong {
+  flex: none;
+  font-weight: 650;
+}
+
+.file-editor__outside-path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-soft);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .file-editor__truncated {
   padding: 8px 12px 16px;
   color: var(--muted-soft);

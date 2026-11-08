@@ -66,8 +66,6 @@ test("parseWorkspaceFileLine rejects web, mail, file, escape, and missing lines"
   expect(parseWorkspaceFileLine("file:///repo/src/app.ts:1", WORKSPACE)).toBeNull();
   expect(parseWorkspaceFileLine("../secret.ts:3", WORKSPACE)).toBeNull();
   expect(parseWorkspaceFileLine("src/../secret.ts:3", WORKSPACE)).toBeNull();
-  expect(parseWorkspaceFileLine("/other/src/app.ts:298", WORKSPACE)).toBeNull();
-  expect(parseWorkspaceFileLine("/repo-other/src/app.ts:1", WORKSPACE)).toBeNull();
   expect(parseWorkspaceFileLine("/repo/src/app.ts:298", null)).toBeNull();
   expect(parseWorkspaceFileLine("src/app.ts", WORKSPACE)).toBeNull();
   expect(parseWorkspaceFileLine("src/app.ts:0", WORKSPACE)).toBeNull();
@@ -77,13 +75,37 @@ test("parseWorkspaceFileLine rejects web, mail, file, escape, and missing lines"
   expect(decodeWorkspaceFileLine("1:1:..%2Fsecret")).toBeNull();
 });
 
+test("absolute paths outside the workspace stay absolute; whole files only in links and code", () => {
+  expect(parseWorkspaceFileLine("/other/src/app.ts:298", WORKSPACE)).toEqual({
+    path: "/other/src/app.ts",
+    line: 298,
+    endLine: 298,
+  });
+  expect(parseWorkspaceFileLine("/repo-other/src/app.ts:1", WORKSPACE)?.path).toBe(
+    "/repo-other/src/app.ts",
+  );
+  expect(parseWorkspaceFileLine("~/notes/plan.md:2", WORKSPACE)?.path).toBe("~/notes/plan.md");
+  expect(parseWorkspaceFileLine("/other/docs/plan.md", WORKSPACE)).toBeNull();
+  expect(
+    parseWorkspaceFileLine("/other/docs/plan.md", WORKSPACE, { wholeAbsoluteFile: true }),
+  ).toEqual({ path: "/other/docs/plan.md" });
+  expect(
+    parseWorkspaceFileLine("/repo/docs/plan.md", WORKSPACE, { wholeAbsoluteFile: true }),
+  ).toEqual({ path: "docs/plan.md" });
+  expect(parseWorkspaceFileLine("docs/plan.md", WORKSPACE, { wholeAbsoluteFile: true })).toBeNull();
+  expect(parseWorkspaceFileLine("/other/../etc/passwd:1", WORKSPACE)).toBeNull();
+  const whole = encodeWorkspaceFileLine({ path: "/other/docs/plan.md" });
+  expect(decodeWorkspaceFileLine(whole)).toEqual({ path: "/other/docs/plan.md" });
+  expect(decodeWorkspaceFileLine("0:0:docs%2Fplan.md")).toBeNull();
+});
+
 test("assistant markdown links file lines and leaves fences and web links alone", () => {
   const text = [
     "See src/app.ts:298.",
     "Use `README.md:4` and [Implementation](src/app.ts#L298).",
     "Range `src/app.ts:10-20` and column src/app.ts:10:4.",
     "Absolute /repo/src/app.ts:298.",
-    "Outside /other/src/app.ts:298 and ../secret.ts:3.",
+    "Escaping ../secret.ts:3.",
     "Track [Docs](https://example.com/docs) and [email fallback](mailto:test@example.com).",
     "",
     "```",
@@ -132,9 +154,7 @@ test("assistant markdown links file lines and leaves fences and web links alone"
   ]);
   expect(webUrls).toEqual(["https://example.com/docs", "mailto:test@example.com"]);
   expect(fences.join("\n")).toContain("src/app.ts:298");
-  expect(files.some((file) => file.label.includes("/other/") || file.label.includes(".."))).toBe(
-    false,
-  );
+  expect(files.some((file) => file.label.includes(".."))).toBe(false);
 });
 
 interface MarkdownWalkNode {

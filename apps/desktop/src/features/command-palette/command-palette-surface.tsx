@@ -155,8 +155,32 @@ export function CommandPaletteSurface({
   if (mode === "files") {
     label = "Go to file";
     placeholder = fileScope ? `Search files in ${fileScope.label}` : "Search files";
-    sections =
-      fileScope && files
+    // An absolute or ~/ path opens that file directly, also outside this workspace (read-only).
+    const typedPath = query.trim();
+    const pathSection: PaletteSection[] =
+      fileScope && /^(\/|~\/)/.test(typedPath)
+        ? [
+            {
+              id: "open-path",
+              label: "Open path",
+              items: [
+                {
+                  id: `path:${typedPath}`,
+                  title: splitPath(typedPath).name || typedPath,
+                  detail: typedPath,
+                  icon: <FileIcon />,
+                  run: () => {
+                    onClose();
+                    onOpenFile(typedPath);
+                  },
+                },
+              ],
+            },
+          ]
+        : [];
+    sections = [
+      ...pathSection,
+      ...(fileScope && files
         ? buildFileSections({
             query: fileQuery,
             ranked: rankedFiles,
@@ -175,7 +199,8 @@ export function CommandPaletteSurface({
               };
             },
           })
-        : [];
+        : []),
+    ];
     emptyText = !fileScope
       ? "Open a thread to search its files."
       : listing.status === "loading"

@@ -681,11 +681,10 @@ contextBridge.exposeInMainWorld("piApp", {
   listWorkspaceFiles: (workspaceId: string, options?: { readonly force?: boolean }) =>
     ipcRenderer.invoke(desktopIpc.listWorkspaceFiles, workspaceId, options) as Promise<string[]>,
   readWorkspaceFile: (workspaceId: string, filePath: string) =>
-    ipcRenderer.invoke(
-      desktopIpc.readWorkspaceFile,
+    ipcRenderer.invoke(desktopIpc.readWorkspaceFile, {
       workspaceId,
       filePath,
-    ) as Promise<WorkspaceFilePreview>,
+    }) as Promise<WorkspaceFilePreview>,
   openWorkspaceImage: (workspaceId: string, filePath: string) =>
     ipcRenderer.invoke(desktopIpc.openWorkspaceImage, {
       workspaceId,
@@ -699,7 +698,10 @@ contextBridge.exposeInMainWorld("piApp", {
   onWorkspaceFileChanged: (listener: (change: WorkspaceFileChange) => void) =>
     subscribeIpc(desktopIpc.workspaceFileChanged, listener),
   revealWorkspaceFile: (workspaceId: string, filePath: string) =>
-    ipcRenderer.invoke(desktopIpc.revealWorkspaceFile, workspaceId, filePath) as Promise<void>,
+    ipcRenderer.invoke(desktopIpc.revealWorkspaceFile, {
+      workspaceId,
+      filePath,
+    }) as Promise<void>,
   getChangedFiles: (workspaceId: string) =>
     ipcRenderer.invoke(desktopIpc.getChangedFiles, workspaceId) as Promise<ChangedFilesResult>,
   getFileDiff: (workspaceId: string, filePath: string) =>

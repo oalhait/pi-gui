@@ -23,7 +23,7 @@ import {
 import { isValidHttpBaseUrl, type ConnectionResumePolicy } from "@pi-gui/pi-sdk-driver";
 import { createRequire } from "node:module";
 import { createHash, randomUUID } from "node:crypto";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import type {
   AgentToolResult,
   ExtensionContext,
@@ -71,7 +71,7 @@ import { listWorkspaceFiles, readWorkspaceFile } from "./platform/files/app-stor
 import { WorkspaceImageServer } from "./platform/files/workspace-images";
 import { WorkspaceFileWatcher } from "./platform/files/workspace-file-watcher";
 import { WORKSPACE_IMAGE_HOST } from "../contracts/workspace-images";
-import { resolveExistingWorkspacePath } from "./platform/files/workspace-paths";
+import { resolveViewableFile, type ViewableFilePolicy } from "./platform/files/viewable-files";
 import { MAIN_DEV_RELOAD_MARKER } from "./dev-reload-main-probe";
 import { NotificationManager } from "./platform/notification-manager";
 import { NotificationPermissionService } from "./platform/notification-permission";
@@ -124,8 +124,23 @@ protocol.registerSchemesAsPrivileged([
   { scheme: TOOL_IMAGE_SCHEME, privileges: { standard: true, secure: true } },
 ]);
 
+/**
+ * Which files side pane tabs may show: the workspace, plus any other readable file outside the
+ * sensitive locations (see viewable-files.ts). Read lazily: userData is configured at startup.
+ */
+const viewableFilePolicy: ViewableFilePolicy = {
+  get home() {
+    return homedir();
+  },
+  get userData() {
+    return app.getPath("userData");
+  },
+  get chatsDir() {
+    return path.join(app.getPath("userData"), "chats");
+  },
+};
 /** Image files a window's Files tabs show, served on the tool-image scheme's workspace host. */
-const workspaceImages = new WorkspaceImageServer();
+const workspaceImages = new WorkspaceImageServer(viewableFilePolicy);
 const workspaceImageWindows = new WeakSet<BrowserWindow>();
 /** Files open as tabs, per window, so a tab re-reads its file when it changes on disk. */
 const fileTabWindows = new Map<number, BrowserWindow>();
@@ -134,7 +149,7 @@ const workspaceFileWatcher = new WorkspaceFileWatcher((windowId, change) => {
   const window = fileTabWindows.get(windowId);
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
     window.webContents.send(desktopIpc.workspaceFileChanged, change);
-});
+}, viewableFilePolicy);
 function watchWorkspaceFiles(
   window: BrowserWindow,
   workspaceId: string,
@@ -1445,7 +1460,8 @@ app
         validateComposerAttachments: (attachments) =>
           attachments.flatMap(validateComposerAttachmentPayload),
         listWorkspaceFiles,
-        readWorkspaceFile,
+        readWorkspaceFile: (workspacePath, filePath) =>
+          readWorkspaceFile(workspacePath, filePath, viewableFilePolicy),
         openWorkspaceImage: (window, workspacePath, filePath) => {
           if (!workspaceImageWindows.has(window)) {
             workspaceImageWindows.add(window);
@@ -1456,8 +1472,8 @@ app
         },
         watchWorkspaceFiles,
         revealWorkspaceFile: async (workspacePath, filePath) => {
-          const resolved = await resolveExistingWorkspacePath(workspacePath, filePath);
-          shell.showItemInFolder(resolved);
+          const resolved = await resolveViewableFile(workspacePath, filePath, viewableFilePolicy);
+          shell.showItemInFolder(resolved.realPath);
         },
         getChangedFiles,
         getFileDiff,

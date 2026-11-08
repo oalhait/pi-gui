@@ -1,10 +1,13 @@
-// Turns assistant text into a workspace file plus a line span. This module does
-// not read the disk; a click later asks readWorkspaceFile whether the file exists.
+// Turns assistant text into a file plus a line span. This module does not read
+// the disk; a click later asks readWorkspaceFile whether the file exists and may
+// be shown. Paths inside the workspace become workspace-relative; absolute paths
+// outside it stay absolute and open read-only.
 
 export interface WorkspaceFileLine {
   readonly path: string;
-  readonly line: number;
-  readonly endLine: number;
+  /** Absent for a link to a whole file: an absolute path in a link or code span. */
+  readonly line?: number;
+  readonly endLine?: number;
 }
 
 const FILE_LINE_PATTERN = /^(.*?)(?::(\d+)(?:-(\d+)|:(\d+))?|#L(\d+))$/;
@@ -24,6 +27,7 @@ interface MarkdownNode {
 export function parseWorkspaceFileLine(
   raw: string,
   workspacePath: string | null,
+  options: { readonly wholeAbsoluteFile?: boolean } = {},
 ): WorkspaceFileLine | null {
   const trimmed = raw.trim();
   if (!trimmed || /\s/.test(trimmed) || trimmed.includes("\\") || trimmed.includes("://")) {
@@ -35,7 +39,10 @@ export function parseWorkspaceFileLine(
 
   const match = FILE_LINE_PATTERN.exec(trimmed);
   if (!match) {
-    return null;
+    // An explicit link or code span naming an absolute file opens the whole file.
+    if (!options.wholeAbsoluteFile || !workspacePath || !/^(\/|~\/)/.test(trimmed)) return null;
+    const path = toWorkspaceRelative(trimmed, workspacePath);
+    return path && isSafePath(path) ? { path } : null;
   }
   const rawPath = match[1];
   const lineText = match[5] ?? match[2];
@@ -52,15 +59,15 @@ export function parseWorkspaceFileLine(
     return null;
   }
 
-  const relative = toWorkspaceRelative(rawPath, workspacePath);
-  if (!relative || !isSafeRelativePath(relative)) {
+  const path = toWorkspaceRelative(rawPath, workspacePath);
+  if (!path || !isSafePath(path)) {
     return null;
   }
-  return { path: relative, line, endLine };
+  return { path, line, endLine };
 }
 
 export function encodeWorkspaceFileLine(file: WorkspaceFileLine): string {
-  return `${file.line}:${file.endLine}:${encodeURIComponent(file.path)}`;
+  return `${file.line ?? 0}:${file.endLine ?? 0}:${encodeURIComponent(file.path)}`;
 }
 
 export function workspaceFileLineFromAnchorProps(props: object): WorkspaceFileLine | null {
@@ -77,18 +84,21 @@ export function decodeWorkspaceFileLine(value: string | undefined): WorkspaceFil
   if (!match) {
     return null;
   }
-  const line = parseLineNumber(match[1]);
-  const endLine = parseLineNumber(match[2]);
-  if (line === null || endLine === null || endLine < line) {
-    return null;
-  }
   let path: string;
   try {
     path = decodeURIComponent(match[3] ?? "");
   } catch {
     return null;
   }
-  if (!isSafeRelativePath(path)) {
+  if (!isSafePath(path)) {
+    return null;
+  }
+  if (match[1] === "0" && match[2] === "0") {
+    return isAbsolutePath(path) ? { path } : null;
+  }
+  const line = parseLineNumber(match[1]);
+  const endLine = parseLineNumber(match[2]);
+  if (line === null || endLine === null || endLine < line) {
     return null;
   }
   return { path, line, endLine };
@@ -112,12 +122,14 @@ function annotateFileLines(node: MarkdownNode, workspacePath: string | null): vo
     }
     if (child.type === "inlineCode" && typeof child.value === "string") {
       const label = child.value.trim();
-      const file = parseWorkspaceFileLine(label, workspacePath);
+      const file = parseWorkspaceFileLine(label, workspacePath, { wholeAbsoluteFile: true });
       next.push(file ? fileLineNode(file, label) : child);
       continue;
     }
     if (child.type === "link" && typeof child.url === "string") {
-      const file = parseWorkspaceFileLine(decodeLinkDestination(child.url), workspacePath);
+      const file = parseWorkspaceFileLine(decodeLinkDestination(child.url), workspacePath, {
+        wholeAbsoluteFile: true,
+      });
       if (file) {
         child.url = "";
         child.data = {
@@ -193,23 +205,34 @@ function decodeLinkDestination(url: string): string {
   }
 }
 
+/** Workspace-relative inside the workspace; an absolute or `~/` path outside it stays as written. */
 function toWorkspaceRelative(rawPath: string, workspacePath: string | null): string | null {
   let path = rawPath.startsWith("./") ? rawPath.slice(2) : rawPath;
-  if (!path.startsWith("/")) {
+  if (!isAbsolutePath(path)) {
     return path;
   }
   if (!workspacePath) {
     return null;
   }
   const root = workspacePath.replace(/\/+$/, "");
-  if (!root.startsWith("/") || path === root || !path.startsWith(`${root}/`)) {
+  if (!root.startsWith("/") || path === root) {
     return null;
+  }
+  if (!path.startsWith(`${root}/`)) {
+    return path;
   }
   path = path.slice(root.length + 1);
   return path.startsWith("./") ? path.slice(2) : path;
 }
 
-function isSafeRelativePath(relative: string): boolean {
+function isAbsolutePath(path: string): boolean {
+  return path.startsWith("/") || path.startsWith("~/");
+}
+
+/** A workspace-relative path that stays inside, or an absolute one without `.`/`..` segments. */
+function isSafePath(path: string): boolean {
+  const absolute = isAbsolutePath(path);
+  const relative = absolute ? path.slice(path.startsWith("~/") ? 2 : 1) : path;
   if (!relative || relative.startsWith("/") || relative.includes("//") || relative.includes("\\")) {
     return false;
   }

@@ -9,6 +9,8 @@ import {
   type WatchFactory,
 } from "../../electron/platform/files/workspace-file-watcher";
 
+const POLICY = { home: "/nonexistent-home-for-tests" };
+
 async function workspace(): Promise<string> {
   const root = await realpath(await mkdtemp(join(tmpdir(), "pi-gui-file-watch-")));
   await mkdir(join(root, "docs"), { recursive: true });
@@ -55,7 +57,7 @@ test("shares one folder watch per folder, dedupes paths and closes every handle"
   const root = await workspace();
   const { factory, open } = countingWatch();
   const events = recorder();
-  const watcher = new WorkspaceFileWatcher(events.emit, factory, 20);
+  const watcher = new WorkspaceFileWatcher(events.emit, POLICY, factory, 20);
 
   await watcher.set(1, "ws", root, ["docs/a.md", "docs/b.md", "docs/a.md", "top.txt"]);
   expect(watcher.counts()).toEqual({ files: 3, fileWatchers: 3, folderWatchers: 2 });
@@ -72,8 +74,8 @@ test("shares one folder watch per folder, dedupes paths and closes every handle"
   expect(open.has(join(root, "top.txt"))).toBe(false);
   expect(open.has(root)).toBe(false);
 
-  // Paths outside the workspace are never watched.
-  await watcher.set(2, "ws", root, ["../outside.txt", "docs/a.md"]);
+  // Sensitive locations are never watched.
+  await watcher.set(2, "ws", root, ["/nonexistent-home-for-tests/.ssh/id_rsa", "docs/a.md"]);
   expect(watcher.counts().files).toBe(2);
 
   await watcher.set(1, "ws", root, []);
@@ -86,7 +88,7 @@ test("switching a window to another workspace replaces its watches", async () =>
   const first = await workspace();
   const second = await workspace();
   const { factory, open } = countingWatch();
-  const watcher = new WorkspaceFileWatcher(() => undefined, factory, 20);
+  const watcher = new WorkspaceFileWatcher(() => undefined, POLICY, factory, 20);
   await watcher.set(1, "one", first, ["docs/a.md"]);
   await watcher.set(1, "two", second, ["top.txt"]);
   expect(watcher.counts()).toEqual({ files: 1, fileWatchers: 1, folderWatchers: 1 });
@@ -98,7 +100,7 @@ test("switching a window to another workspace replaces its watches", async () =>
 test("dispose while a set is still in progress leaves nothing watched", async () => {
   const root = await workspace();
   const { factory, open } = countingWatch();
-  const watcher = new WorkspaceFileWatcher(() => undefined, factory, 20);
+  const watcher = new WorkspaceFileWatcher(() => undefined, POLICY, factory, 20);
   const pending = watcher.set(1, "ws", root, ["docs/a.md", "top.txt"]);
   watcher.dispose(1);
   await pending;
@@ -110,7 +112,7 @@ test("dispose while a set is still in progress leaves nothing watched", async ()
 test("reports direct writes, atomic replaces, deletes and a file that comes back", async () => {
   const root = await workspace();
   const events = recorder();
-  const watcher = new WorkspaceFileWatcher(events.emit, undefined, 30);
+  const watcher = new WorkspaceFileWatcher(events.emit, POLICY, undefined, 30);
   const file = join(root, "docs", "a.md");
   await watcher.set(7, "ws", root, ["docs/a.md"]);
   // One write can report more than once (truncate, then data); each step must end in its kind.
@@ -153,5 +155,22 @@ test("reports direct writes, atomic replaces, deletes and a file that comes back
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(events.changes.some((entry) => entry.change.path === "docs/b.md")).toBe(false);
   watcher.dispose(7);
+  expect(watcher.counts()).toEqual({ files: 0, fileWatchers: 0, folderWatchers: 0 });
+});
+
+test("follows a file tab outside the workspace by its absolute path", async () => {
+  const root = await workspace();
+  const outside = await realpath(await mkdtemp(join(tmpdir(), "pi-gui-file-watch-outside-")));
+  const file = join(outside, "notes.md");
+  await writeFile(file, "# Notes\n");
+  const events = recorder();
+  const watcher = new WorkspaceFileWatcher(events.emit, POLICY, undefined, 30);
+  await watcher.set(3, "ws", root, [file]);
+  expect(watcher.counts()).toEqual({ files: 1, fileWatchers: 1, folderWatchers: 1 });
+  await writeFile(file, "# Notes, edited outside the project\n");
+  await expect.poll(() => events.kinds(file).at(-1), { timeout: 5_000 }).toBe("changed");
+  await rm(file);
+  await expect.poll(() => events.kinds(file).at(-1), { timeout: 5_000 }).toBe("deleted");
+  watcher.dispose(3);
   expect(watcher.counts()).toEqual({ files: 0, fileWatchers: 0, folderWatchers: 0 });
 });

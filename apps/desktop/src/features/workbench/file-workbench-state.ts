@@ -1,4 +1,4 @@
-import type { FileLineMark } from "../../../contracts/workbench";
+import { isOutsideFilePath, type FileLineMark } from "../../../contracts/workbench";
 
 export type { FileLineMark };
 
@@ -70,4 +70,47 @@ export function siblingPath(
 ): string | undefined {
   const index = siblings.indexOf(path);
   return index < 0 ? undefined : siblings[index + step];
+}
+
+/** Joins and normalizes `/`-separated segments, resolving `.` and `..`. */
+function normalizeSlashPath(path: string): string {
+  const absolute = path.startsWith("/");
+  const parts: string[] = [];
+  for (const part of path.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return `${absolute ? "/" : ""}${parts.join("/")}`;
+}
+
+/**
+ * Where a link in a Markdown file tab points on disk, or null for web links, anchors and other
+ * schemes. Relative links resolve against the file's own folder, also for a file outside the
+ * workspace; the result is absolute, and main turns it back into a workspace path when it is one.
+ */
+export function resolveMarkdownFileLink(
+  href: string | undefined,
+  filePath: string,
+  workspacePath: string,
+): string | null {
+  const trimmed = href?.trim() ?? "";
+  if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("//")) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^[a-z]:[\\/]/i.test(trimmed)) return null;
+  let target = trimmed.replace(/[?#].*$/, "");
+  try {
+    target = decodeURI(target);
+  } catch {
+    // Keep the raw text.
+  }
+  if (!target) return null;
+  if (isOutsideFilePath(target))
+    return target.startsWith("/") ? normalizeSlashPath(target) : target;
+  const file = (isOutsideFilePath(filePath) ? filePath : `${workspacePath}/${filePath}`).replace(
+    /\\/g,
+    "/",
+  );
+  const folder = file.slice(0, file.lastIndexOf("/") + 1);
+  const joined = `${folder}${target}`;
+  return /^[a-z]:\//i.test(joined) ? joined : normalizeSlashPath(joined);
 }

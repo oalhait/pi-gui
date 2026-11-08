@@ -26,5 +26,5 @@ function assertInsideWorkspace(workspaceRoot: string, candidate: string): void {
   if (relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))) {
     return;
   }
-  throw new Error("Path escapes workspace");
+  throw new Error(`Path escapes workspace: ${candidate} is outside ${workspaceRoot}`);
 }
