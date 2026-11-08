@@ -120,7 +120,7 @@ export class PromptCacheKeeper {
     return {
       touchTier: this.touchTier,
       nextTier: this.nextTier(),
-      keepAliveUntil: this.deps.isBusy() ? undefined : this.keepAliveUntil(),
+      keepAliveUntil: this.keepAliveUntil(),
       idleCompactionAt: this.idleCompactionAt,
     };
   }
