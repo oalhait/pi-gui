@@ -74,6 +74,27 @@ export interface PromptCacheSettings {
   readonly idleCompactionTokens: number;
 }
 
+/**
+ * Automatic compaction at a share of each model's context window. pi-gui writes it into pi's
+ * `compaction.modelOverrides["provider/modelId"].reserveTokens` for each enabled model.
+ * Separate from idle compaction (`PromptCacheSettings.idleCompactionTokens`).
+ */
+export interface AutoCompactSettings {
+  /** Percent of the context window at which pi compacts automatically. */
+  readonly percent: number;
+  /** Per-model percent, keyed by pi's exact `provider/modelId`. */
+  readonly modelPercents: Readonly<Record<string, number>>;
+}
+
+export const DEFAULT_AUTO_COMPACT_SETTINGS: AutoCompactSettings = {
+  percent: 80,
+  modelPercents: {},
+};
+
+/** The percentages Settings offers; any whole number in this range is accepted. */
+export const AUTO_COMPACT_PERCENT_MIN = 10;
+export const AUTO_COMPACT_PERCENT_MAX = 99;
+
 export const DEFAULT_PROMPT_CACHE_SETTINGS: PromptCacheSettings = {
   retention: "short",
   keepAliveMinutes: 120,

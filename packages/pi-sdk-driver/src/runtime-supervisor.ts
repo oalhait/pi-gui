@@ -29,7 +29,8 @@ import type {
   RuntimeSourceInfo,
   RuntimeSnapshot,
 } from "@pi-gui/session-driver/runtime-types";
-import type { WorkspaceRef } from "@pi-gui/session-driver";
+import type { AutoCompactSettings, WorkspaceRef } from "@pi-gui/session-driver";
+import { mergeAutoCompactOverrides } from "./auto-compact.js";
 import { createRuntimeDependencies } from "./runtime-deps.js";
 import {
   createSettingsManagerWithoutNpmPackages,
@@ -115,6 +116,11 @@ export interface RuntimeSupervisorOptions {
   readonly builtinExtensions?: readonly BuiltinExtension[];
   readonly isBuiltinExtensionEnabled?: BuiltinExtensionEnabled;
   readonly customProviderStore?: CustomProviderStore;
+  /**
+   * Auto-compaction at a percentage of each model's context window (see auto-compact.ts). Read
+   * whenever a snapshot is built, so enabled-model and percentage changes apply at once.
+   */
+  readonly autoCompact?: () => AutoCompactSettings | undefined;
 }
 
 type ResourceScope = "user" | "project";
@@ -134,6 +140,9 @@ export class RuntimeSupervisor implements RuntimeResourceDriver {
   private readonly customProviderStore: CustomProviderStore;
   private readonly contexts = new Map<string, RuntimeContext>();
   private readonly providerUsage = new ProviderUsageReader();
+  private readonly autoCompact: (() => AutoCompactSettings | undefined) | undefined;
+  /** Auto-compaction writes to the global settings file, one at a time across workspaces. */
+  private autoCompactWrites: Promise<void> = Promise.resolve();
 
   constructor(options: RuntimeSupervisorOptions = {}) {
     const deps = createRuntimeDependencies(options);
@@ -143,6 +152,7 @@ export class RuntimeSupervisor implements RuntimeResourceDriver {
     this.builtinExtensions = options.builtinExtensions ?? [];
     this.isBuiltinExtensionEnabled = options.isBuiltinExtensionEnabled ?? (() => true);
     this.customProviderStore = deps.customProviderStore;
+    this.autoCompact = options.autoCompact;
   }
 
   async getRuntimeSnapshot(workspace: WorkspaceRef): Promise<RuntimeSnapshot> {
@@ -724,6 +734,7 @@ export class RuntimeSupervisor implements RuntimeResourceDriver {
 
   private async buildSnapshot(context: RuntimeContext): Promise<RuntimeSnapshot> {
     await context.modelRuntime.refresh({ allowNetwork: false });
+    await this.applyAutoCompact(context);
     const resolvedPaths = await this.resolveRuntimePaths(context);
     const [skills, extensions, providers, models] = await Promise.all([
       this.buildSkillRecords(context, resolvedPaths.skills),
@@ -849,6 +860,8 @@ export class RuntimeSupervisor implements RuntimeResourceDriver {
           reasoning: Boolean(model.reasoning),
           supportsImages: model.input.includes("image"),
           scope: scopeOf({ providerId: model.provider, modelId: model.id }),
+          ...(model.contextWindow > 0 ? { contextWindow: model.contextWindow } : {}),
+          ...compactAtTokens(context.settingsManager, model),
         };
       })
       .sort((left, right) =>
@@ -856,6 +869,45 @@ export class RuntimeSupervisor implements RuntimeResourceDriver {
           ? left.modelId.localeCompare(right.modelId)
           : left.providerId.localeCompare(right.providerId),
       );
+  }
+
+  /**
+   * Keep pi's per-model `compaction.modelOverrides[*].reserveTokens` at the chosen share of each
+   * enabled model's context window. Reads the global file as it is on disk, so hand edits and
+   * other workspaces' writes are kept, and writes only when a value changes.
+   */
+  private async applyAutoCompact(context: RuntimeContext): Promise<void> {
+    const settings = this.autoCompact?.();
+    if (!settings) return;
+    const run = this.autoCompactWrites.then(async () => {
+      const records = await this.buildModelRecords(context);
+      const enabled = new Set(
+        records
+          .filter((record) => record.available && record.scope !== "off")
+          .map((record) => `${record.providerId}/${record.modelId}`),
+      );
+      const models = context.modelRuntime
+        .getModels()
+        .filter((model) => enabled.has(`${model.provider}/${model.id}`))
+        .map((model) => ({
+          provider: model.provider,
+          modelId: model.id,
+          contextWindow: model.contextWindow,
+        }));
+      if (models.length === 0) return;
+      const onDisk = await readGlobalSettingsFile(join(this.agentDir, "settings.json"));
+      if (onDisk === undefined) return;
+      const next = mergeAutoCompactOverrides(onDisk.compaction, models, settings);
+      if (!next) return;
+      savePiGlobalSetting(context.settingsManager, "compaction", next);
+      await context.settingsManager.flush();
+    });
+    this.autoCompactWrites = run.catch(() => undefined);
+    try {
+      await run;
+    } catch (error) {
+      console.warn("[pi-sdk-driver] updating auto-compaction thresholds failed", error);
+    }
   }
 
   private async autoEnableModelsForAuthenticatedProviders(
@@ -1145,6 +1197,39 @@ async function readJsonRecord(filePath: string): Promise<Record<string, unknown>
     const parsed: unknown = JSON.parse(raw);
     return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
   } catch {
+    return {};
+  }
+}
+
+/** The global settings file as JSON; {} when missing, undefined when it does not parse. */
+async function readGlobalSettingsFile(path: string): Promise<Record<string, unknown> | undefined> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch {
+    return {};
+  }
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where pi compacts this model with the merged (project over global) settings. */
+function compactAtTokens(
+  settingsManager: SettingsManager,
+  model: { readonly provider: string; readonly id: string; readonly contextWindow: number },
+): { compactAtTokens?: number } {
+  try {
+    const compaction = settingsManager.getCompactionSettings(model);
+    if (!compaction.enabled || model.contextWindow <= compaction.reserveTokens) return {};
+    return { compactAtTokens: model.contextWindow - compaction.reserveTokens };
+  } catch {
+    // pi reports invalid compaction values itself when it reads them.
     return {};
   }
 }

@@ -38,3 +38,9 @@ export type {
 } from "./mcp-config.js";
 export type { PromptCacheHost } from "./prompt-cache-keeper.js";
 export type { SessionPresence } from "./prompt-cache-policy.js";
+export {
+  autoCompactKey,
+  autoCompactPercent,
+  autoCompactReserveTokens,
+  mergeAutoCompactOverrides,
+} from "./auto-compact.js";

@@ -42,6 +42,13 @@ export interface RuntimeModelRecord {
   readonly reasoning: boolean;
   readonly supportsImages: boolean;
   readonly scope: RuntimeModelScope;
+  /** The model's context window in tokens, from pi's catalog. */
+  readonly contextWindow?: number;
+  /**
+   * Context size at which pi compacts automatically with this workspace's merged settings
+   * (project over global); absent when automatic compaction is off.
+   */
+  readonly compactAtTokens?: number;
 }
 
 export interface RuntimeSkillRecord {
