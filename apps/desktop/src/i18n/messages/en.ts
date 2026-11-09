@@ -238,6 +238,19 @@ export const en = {
   "settings.promptCache.threshold.description":
     "Context size at which an idle chat is compacted before its cache expires.",
   "settings.promptCache.tokens": "{k}k tokens",
+  "settings.autoCompact.title": "Automatic compaction",
+  "settings.autoCompact.description":
+    "pi summarizes older messages when a thread's context gets this full, so long threads keep fitting and each message re-reads less. Separate from compacting large idle threads before their cache expires (Prompt caching).",
+  "settings.autoCompact.percent.title": "Auto-compact at",
+  "settings.autoCompact.percent.description":
+    "Share of each model's context window. Saved in pi's settings for every enabled model, so pi compacts there in the terminal too.",
+  "settings.autoCompact.model.threshold": "{model}: compacts at {threshold} of {window}",
+  "settings.autoCompact.model.thresholdOtherSettings":
+    "{model}: compacts at {threshold} of {window}, set by this project's pi settings",
+  "settings.autoCompact.model.off":
+    "Automatic compaction is off in pi's settings ({window} window)",
+  "settings.autoCompact.model.label": "Auto-compact {model} at",
+  "settings.autoCompact.model.default": "Default ({percent}%)",
   "settings.general.groupTerminal": "Terminal",
   "settings.general.shell.title": "Shell",
   "settings.general.shell.description":

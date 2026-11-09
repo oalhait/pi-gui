@@ -1,6 +1,7 @@
 import { JsonCatalogStore } from "@pi-gui/catalogs/node";
 import { sessionKey } from "@pi-gui/session-driver";
 import type {
+  AutoCompactSettings,
   ExtensionFlagValues,
   PromptCacheSettings,
   SessionSchemaInfo,
@@ -104,6 +105,10 @@ import {
   readPromptCacheSettings,
   writePromptCacheSettings,
 } from "../persistence/prompt-cache-settings-store";
+import {
+  readAutoCompactSettings,
+  writeAutoCompactSettings,
+} from "../persistence/auto-compact-settings-store";
 import {
   type PendingRuntimeCommandExecution,
   getLearnedCommandCompatibility,
@@ -319,6 +324,8 @@ export class DesktopAppStore {
   private readonly disabledBuiltinExtensions = new Set<string>();
   /** Flag values last chosen in New thread, by root workspace: the next thread's defaults. */
   private readonly extensionFlagsByWorkspace = new Map<string, ExtensionFlagValues>();
+  /** Runtime snapshots apply auto-compaction only once the saved percentages are read. */
+  private autoCompactSettingsLoaded = false;
   /** Sessions' prompt-cache keepers, told when the cache settings change. */
   private readonly promptCacheListeners = new Set<() => void>();
 
@@ -334,6 +341,8 @@ export class DesktopAppStore {
         (() => this.state.modelStallTimeoutSeconds * 1000),
       extensionFlagValuesForSession: (sessionRef) =>
         this.sessionState.extensionFlagsBySession.get(sessionKey(sessionRef)),
+      autoCompact: () =>
+        this.autoCompactSettingsLoaded ? this.state.autoCompactSettings : undefined,
       promptCache: {
         settings: () => this.state.promptCacheSettings,
         presence: (sessionRef) => {
@@ -1658,6 +1667,30 @@ export class DesktopAppStore {
     return this.emit();
   }
 
+  /**
+   * Save the auto-compaction percentages, then rebuild runtime snapshots: each one writes pi's
+   * per-model reserve for its enabled models. Open threads reload to pick up the threshold.
+   */
+  async setAutoCompactSettings(
+    workspaceId: string,
+    settings: Partial<AutoCompactSettings>,
+  ): Promise<DesktopAppState> {
+    await this.initialize();
+    const next: AutoCompactSettings = { ...this.state.autoCompactSettings, ...settings };
+    await writeAutoCompactSettings(this.userDataDir, next);
+    this.state = {
+      ...this.state,
+      autoCompactSettings: next,
+      lastError: undefined,
+      revision: this.state.revision + 1,
+    };
+    return this.withRuntimeUpdate(
+      this.resolveModelSettingsWorkspaceId(workspaceId),
+      (ws) => this.driver.runtimeSupervisor.getRuntimeSnapshot(ws),
+      { reloadSessions: true, refreshAllWorkspaces: true },
+    );
+  }
+
   async setPromptCacheSettings(settings: Partial<PromptCacheSettings>): Promise<DesktopAppState> {
     await this.initialize();
     const next: PromptCacheSettings = { ...this.state.promptCacheSettings, ...settings };
@@ -2346,11 +2379,14 @@ export class DesktopAppStore {
       this.emit();
       return;
     }
-    // Before any session loads, so its first request asks for the saved cache lifetime.
+    // Before any session loads, so its first request asks for the saved cache lifetime, and
+    // before runtime snapshots apply auto-compaction thresholds.
     this.state = {
       ...this.state,
       promptCacheSettings: await readPromptCacheSettings(this.userDataDir),
+      autoCompactSettings: await readAutoCompactSettings(this.userDataDir),
     };
+    this.autoCompactSettingsLoaded = true;
     try {
       const skippedSavedAttachments = await this.validatePersistedAttachments();
       if (skippedSavedAttachments > 0) {

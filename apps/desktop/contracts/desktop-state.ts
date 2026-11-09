@@ -11,8 +11,15 @@ import type {
   RuntimeCommandRecord,
   RuntimeSnapshot,
 } from "@pi-gui/session-driver/runtime-types";
-import type { PromptCacheSettings, SessionSchemaInfo } from "@pi-gui/session-driver";
-import { DEFAULT_PROMPT_CACHE_SETTINGS } from "@pi-gui/session-driver";
+import type {
+  AutoCompactSettings,
+  PromptCacheSettings,
+  SessionSchemaInfo,
+} from "@pi-gui/session-driver";
+import {
+  DEFAULT_AUTO_COMPACT_SETTINGS,
+  DEFAULT_PROMPT_CACHE_SETTINGS,
+} from "@pi-gui/session-driver";
 export type { SessionSchemaInfo } from "@pi-gui/session-driver";
 export type SessionStatus = "idle" | "running" | "failed";
 export type { SessionRole, TimelineToolCall, TranscriptMessage } from "./timeline-types";
@@ -522,6 +529,8 @@ export interface DesktopAppState {
   readonly modelStallTimeoutSeconds: number;
   /** How pi-gui manages provider prompt caches: lifetime, idle keep-alive, idle compaction. */
   readonly promptCacheSettings: PromptCacheSettings;
+  /** Automatic compaction at a share of each model's context window, written into pi's settings. */
+  readonly autoCompactSettings: AutoCompactSettings;
   readonly lastViewedAtBySession: Readonly<Record<string, string>>;
   readonly lastInteractedAtBySession: Readonly<Record<string, string>>;
   readonly pinnedAtBySession: Readonly<Record<string, string>>;
@@ -582,6 +591,7 @@ export function createEmptyDesktopAppState(): DesktopAppState {
     integratedTerminalShell: "",
     modelStallTimeoutSeconds: 120,
     promptCacheSettings: DEFAULT_PROMPT_CACHE_SETTINGS,
+    autoCompactSettings: DEFAULT_AUTO_COMPACT_SETTINGS,
     lastViewedAtBySession: {},
     lastInteractedAtBySession: {},
     pinnedAtBySession: {},

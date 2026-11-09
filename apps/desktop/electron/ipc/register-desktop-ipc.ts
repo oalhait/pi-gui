@@ -72,6 +72,7 @@ import {
 } from "./request-validation";
 import { runExtensionAction, type AppOperationHost } from "../extensions/app-operations";
 import { decodePromptCacheSettingsUpdate } from "../persistence/prompt-cache-settings-store";
+import { decodeAutoCompactSettingsUpdate } from "../persistence/auto-compact-settings-store";
 
 type StateOwner = Pick<
   DesktopAppStore,
@@ -174,6 +175,7 @@ type SettingsOwner = Pick<
   | "setIntegratedTerminalShell"
   | "setModelStallTimeout"
   | "setPromptCacheSettings"
+  | "setAutoCompactSettings"
   | "setEnableTransparency"
   | "getSkillFilePath"
   | "getExtensionFilePath"
@@ -707,6 +709,16 @@ export function registerDesktopIpc({
   );
   ipcMain.handle(desktopIpc.setModelStallTimeout, (event, rawSeconds: unknown) =>
     run(event, () => owners.settings.setModelStallTimeout(expectStallSeconds(rawSeconds))),
+  );
+  ipcMain.handle(
+    desktopIpc.setAutoCompactSettings,
+    (event, rawWorkspaceId: unknown, rawSettings: unknown) =>
+      run(event, () =>
+        owners.settings.setAutoCompactSettings(
+          expectString(rawWorkspaceId, "workspaceId"),
+          decodeAutoCompactSettingsUpdate(rawSettings),
+        ),
+      ),
   );
   ipcMain.handle(desktopIpc.setPromptCacheSettings, (event, rawSettings: unknown) =>
     run(event, () =>

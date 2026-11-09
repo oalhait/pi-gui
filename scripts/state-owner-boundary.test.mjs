@@ -31,6 +31,7 @@ const durableStateOwners = [
       "apps/desktop/electron/persistence/app-store-persistence.ts",
       "apps/desktop/electron/persistence/attachment-store.ts",
       "apps/desktop/electron/persistence/prompt-cache-settings-store.ts",
+      "apps/desktop/electron/persistence/auto-compact-settings-store.ts",
       "apps/desktop/electron/persistence/run-settings-store.ts",
       "apps/desktop/electron/scheduled-tasks/scheduled-task-store.ts",
       reviewedStore,

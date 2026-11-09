@@ -6,7 +6,11 @@ import type {
   BrowserPanelState,
   BrowserPanelEvent,
 } from "../contracts/browser";
-import type { PromptCacheSettings, ProviderUsage } from "@pi-gui/session-driver";
+import type {
+  AutoCompactSettings,
+  PromptCacheSettings,
+  ProviderUsage,
+} from "@pi-gui/session-driver";
 import type {
   ExtensionViewOpenFile,
   DesktopExtensionViewInfo,
@@ -505,6 +509,12 @@ contextBridge.exposeInMainWorld("piApp", {
   setPromptCacheSettings: (settings: Partial<PromptCacheSettings>) =>
     ipcRenderer.invoke(desktopIpc.setPromptCacheSettings, settings) as Promise<DesktopAppState>,
   compactSession: () => ipcRenderer.invoke(desktopIpc.compactSession) as Promise<DesktopAppState>,
+  setAutoCompactSettings: (workspaceId: string, settings: Partial<AutoCompactSettings>) =>
+    ipcRenderer.invoke(
+      desktopIpc.setAutoCompactSettings,
+      workspaceId,
+      settings,
+    ) as Promise<DesktopAppState>,
   setEnableTransparency: (enabled: boolean) =>
     ipcRenderer.invoke(desktopIpc.setEnableTransparency, enabled) as Promise<DesktopAppState>,
   setThemePresetId: (presetId: ThemePresetId) =>

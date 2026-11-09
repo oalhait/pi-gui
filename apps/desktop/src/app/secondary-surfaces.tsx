@@ -480,6 +480,14 @@ export function SecondarySurfaces({
           onSetModelStallTimeout={handleSetModelStallTimeout}
           promptCacheSettings={snapshot.promptCacheSettings}
           onSetPromptCacheSettings={handleSetPromptCacheSettings}
+          autoCompactSettings={snapshot.autoCompactSettings}
+          onSetAutoCompactSettings={(settings) => {
+            updateSettingsWorkspace((workspaceId) =>
+              api.setAutoCompactSettings(workspaceId, settings),
+            ).catch((error: unknown) => {
+              console.error("[renderer] setAutoCompactSettings failed", error);
+            });
+          }}
           themeMode={snapshot.themeMode}
           themePresetId={snapshot.themePresetId}
           enableTransparency={snapshot.enableTransparency}

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { PromptCacheSettings } from "@pi-gui/session-driver";
+import type { AutoCompactSettings, PromptCacheSettings } from "@pi-gui/session-driver";
 import type {
   RuntimeSettingsSnapshot,
   RuntimeSnapshot,
@@ -22,6 +22,7 @@ import { SettingsModelsSection } from "./settings-models-section";
 import { SettingsNotificationsSection } from "./settings-notifications-section";
 import { SettingsProvidersSection } from "./settings-providers-section";
 import { SettingsPromptCacheGroup } from "./settings-prompt-cache-group";
+import { SettingsAutoCompactGroup } from "./settings-auto-compact-group";
 import { type SettingsSection, settingsSectionDefinition } from "./settings-sections";
 import { SettingsShortcutsSection } from "./settings-shortcuts-section";
 
@@ -44,6 +45,8 @@ interface SettingsViewProps {
   readonly onSetModelStallTimeout: (seconds: number) => void;
   readonly promptCacheSettings: PromptCacheSettings;
   readonly onSetPromptCacheSettings: (settings: Partial<PromptCacheSettings>) => void;
+  readonly autoCompactSettings: AutoCompactSettings;
+  readonly onSetAutoCompactSettings: (settings: Partial<AutoCompactSettings>) => void;
   readonly themeMode: "system" | "light" | "dark";
   readonly themePresetId: ThemePresetId;
   readonly enableTransparency: boolean;
@@ -86,6 +89,8 @@ export function SettingsView({
   onSetModelStallTimeout,
   promptCacheSettings,
   onSetPromptCacheSettings,
+  autoCompactSettings,
+  onSetAutoCompactSettings,
   themeMode,
   themePresetId,
   enableTransparency,
@@ -197,6 +202,14 @@ export function SettingsView({
               onSetDefaultModel={onSetDefaultModel}
               onSetScopedModelPatterns={onSetScopedModelPatterns}
               onSetThinkingLevel={onSetThinkingLevel}
+            />
+          ) : null}
+
+          {section === "models" ? (
+            <SettingsAutoCompactGroup
+              runtime={runtime}
+              settings={autoCompactSettings}
+              onChange={onSetAutoCompactSettings}
             />
           ) : null}
 

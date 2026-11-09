@@ -6,7 +6,11 @@ import type {
   BrowserPanelState,
   BrowserPanelEvent,
 } from "./browser";
-import type { PromptCacheSettings, ProviderUsage } from "@pi-gui/session-driver";
+import type {
+  AutoCompactSettings,
+  PromptCacheSettings,
+  ProviderUsage,
+} from "@pi-gui/session-driver";
 import type {
   ExtensionViewOpenFile,
   DesktopExtensionViewInfo,
@@ -212,6 +216,7 @@ export const desktopIpc = {
   setModelStallTimeout: "pi-gui:set-model-stall-timeout",
   setPromptCacheSettings: "pi-gui:set-prompt-cache-settings",
   compactSession: "pi-gui:compact-session",
+  setAutoCompactSettings: "pi-gui:set-auto-compact-settings",
   setEnableTransparency: "pi-gui:set-enable-transparency",
   terminalEnsurePanel: "pi-gui:terminal-ensure-panel",
   terminalGetPanel: "pi-gui:terminal-get-panel",
@@ -925,6 +930,11 @@ export interface PiDesktopApi {
   setIntegratedTerminalShell(shell: string): Promise<DesktopAppState>;
   setModelStallTimeout(seconds: number): Promise<DesktopAppState>;
   setPromptCacheSettings(settings: Partial<PromptCacheSettings>): Promise<DesktopAppState>;
+  /** Saves the auto-compaction percentages and applies them to pi's settings for `workspaceId`. */
+  setAutoCompactSettings(
+    workspaceId: string,
+    settings: Partial<AutoCompactSettings>,
+  ): Promise<DesktopAppState>;
   /** Compacts the selected thread like /compact, keeping its composer draft ("Compact first"). */
   compactSession(): Promise<DesktopAppState>;
   setEnableTransparency(enabled: boolean): Promise<DesktopAppState>;
