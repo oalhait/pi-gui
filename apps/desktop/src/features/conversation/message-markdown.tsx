@@ -1,6 +1,7 @@
-import { memo, useMemo } from "react";
+import { isValidElement, memo, useMemo, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MermaidDiagram } from "./mermaid-diagram";
 import {
   remarkWorkspaceFileLines,
   workspaceFileLineFromAnchorProps,
@@ -9,10 +10,22 @@ import {
 
 const REMARK_PLUGINS = [remarkGfm];
 
+/** The source of a ```mermaid fence, given the children of its `pre`. */
+function mermaidSource(children: ReactNode): string | null {
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return null;
+  const { className, children: code } = children.props;
+  if (!className?.split(" ").includes("language-mermaid")) return null;
+  return String(code).replace(/\n$/, "");
+}
+
 function markdownComponents(
   onOpenWorkspaceFileLine?: (target: WorkspaceFileLine) => void,
 ): Components {
   return {
+    pre: ({ children }) => {
+      const mermaid = mermaidSource(children);
+      return mermaid === null ? <pre>{children}</pre> : <MermaidDiagram source={mermaid} />;
+    },
     code: ({ className, children }) => {
       const code = String(children).replace(/\n$/, "");
       return <code className={className}>{code}</code>;

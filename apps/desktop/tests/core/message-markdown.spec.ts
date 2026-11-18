@@ -194,3 +194,88 @@ test("keeps compact GFM tables content-sized and scrolls wide tables locally", a
     await secondRun.close();
   }
 });
+
+const mermaidResponse = [
+  "## Mermaid proof",
+  "",
+  "```mermaid",
+  "flowchart TD",
+  '    DOC[Document] --> V4["Extraction<br/>with citations"]',
+  "    V4 --> T{Flag?}",
+  "    T -- yes --> RA[Review agent]",
+  "    T -- no --> PASS[Accept]",
+  "```",
+  "",
+  "Broken diagram:",
+  "",
+  "```mermaid",
+  "flowchart TD",
+  "    A --> ((",
+  "```",
+].join("\n");
+
+test("renders mermaid fences as diagrams and keeps invalid ones as source", async () => {
+  test.setTimeout(60_000);
+  const userDataDir = await makeUserDataDir();
+  const proofDir = process.env.PI_APP_MARKDOWN_RENDERING_PROOF_DIR?.trim();
+  if (proofDir) {
+    await mkdir(proofDir, { recursive: true });
+  }
+  const workspacePath = await makeWorkspace("message-markdown-mermaid-workspace");
+  const firstRun = await launchDesktop(userDataDir, {
+    initialWorkspaces: [workspacePath],
+    testMode: "background",
+  });
+
+  let workspaceId = "";
+  let sessionId = "";
+  try {
+    const window = await firstRun.firstWindow();
+    await waitForWorkspaceByPath(window, workspacePath);
+    await createNamedThread(window, "Mermaid proof thread");
+    const state = await getDesktopState(window);
+    workspaceId = state.selectedWorkspaceId;
+    sessionId = state.selectedSessionId;
+  } finally {
+    await firstRun.close();
+  }
+
+  const sessionFilePath = await sessionFilePathFromCatalog(userDataDir, { workspaceId, sessionId });
+  await appendMessagesToSessionFile(sessionFilePath, [
+    { role: "user", text: "Draw the canary setup." },
+    { role: "assistant", text: mermaidResponse },
+  ]);
+
+  const secondRun = await launchDesktop(userDataDir, { testMode: "background" });
+  try {
+    const window = await secondRun.firstWindow();
+    await waitForWorkspaceByPath(window, workspacePath);
+
+    const messageRow = window.locator(".timeline-item--assistant", { hasText: "Mermaid proof" });
+    await expect(messageRow).toBeVisible();
+
+    const diagram = messageRow.getByTestId("mermaid-diagram");
+    await expect(diagram.locator("svg")).toBeVisible({ timeout: 15_000 });
+    await expect(diagram).toContainText("Review agent");
+    await expect(diagram.locator("pre")).toHaveCount(0);
+    // base.css sizes every svg as a 16px icon; the diagram must not inherit that.
+    const svgBox = await diagram.locator("svg").first().boundingBox();
+    expect(svgBox?.width ?? 0).toBeGreaterThan(200);
+
+    await diagram.hover();
+    await diagram.getByRole("button", { name: "Source" }).click();
+    await expect(diagram.locator("pre code")).toContainText("flowchart TD");
+    await diagram.getByRole("button", { name: "Diagram" }).click();
+    await expect(diagram.locator("svg")).toBeVisible();
+
+    const broken = messageRow.locator('.message__mermaid[data-state="error"]');
+    await expect(broken).toContainText("Couldn't render this Mermaid diagram.");
+    await expect(broken.locator("pre code")).toContainText("A --> ((");
+
+    if (proofDir) {
+      await window.screenshot({ path: join(proofDir, "assistant-mermaid-rendering.png") });
+    }
+  } finally {
+    await secondRun.close();
+  }
+});
