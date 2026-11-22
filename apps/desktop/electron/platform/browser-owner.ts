@@ -29,9 +29,11 @@ import {
   type BrowserTabState,
 } from "../../contracts/browser";
 import {
+  desktopCommands,
   desktopIpc,
   getDesktopCommandFromShortcut,
   getSidePanelTabCommand,
+  isNewTerminalShortcut,
   platformShortcutModifier,
 } from "../../contracts/ipc";
 import type { WindowOwner } from "../windows/window-owner";
@@ -508,6 +510,7 @@ export class BrowserOwner {
       )
         return;
       const command =
+        (isNewTerminalShortcut(input) ? desktopCommands.newTerminal : undefined) ??
         getSidePanelTabCommand(process.platform, input) ??
         getDesktopCommandFromShortcut({
           modifier: platformShortcutModifier(process.platform, input),

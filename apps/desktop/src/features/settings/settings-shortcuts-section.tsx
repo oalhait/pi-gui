@@ -55,6 +55,7 @@ const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     shortcuts: [
       { titleKey: "settings.shortcuts.toggleTerminal", modifiers: ["Mod"], key: "J" },
       { titleKey: "settings.shortcuts.newTerminalTab", modifiers: ["Mod"], key: "T" },
+      { titleKey: "settings.shortcuts.newTerminal", modifiers: ["Ctrl"], key: "`" },
       { titleKey: "settings.shortcuts.toggleReview", modifiers: ["Mod"], key: "R" },
       { titleKey: "settings.shortcuts.switchSidePanelTab", modifiers: ["TabMod"], key: "1–9" },
       { titleKey: "settings.shortcuts.closeWorkbenchTab", modifiers: ["Mod"], key: "W" },

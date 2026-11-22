@@ -278,6 +278,7 @@ export const desktopCommands = {
   openSettings: "open-settings",
   openNewThread: "open-new-thread",
   toggleTerminal: "toggle-terminal",
+  newTerminal: "new-terminal",
   toggleSidePanel: "toggle-side-panel",
   toggleReview: "toggle-review",
   newSidePanelTab: "new-side-panel-tab",
@@ -384,6 +385,25 @@ export function getSidePanelTabCommand(
   }
   const digit = input.code?.match(/^Digit([1-9])$/)?.[1] ?? input.key.match(/^[1-9]$/)?.[0];
   return digit ? SIDE_PANEL_TAB_COMMANDS[Number(digit) - 1] : undefined;
+}
+
+/**
+ * Control+` (the key that also types ~), with or without Shift, opens another
+ * terminal in the side panel. It is Control on every platform, as in VS Code.
+ */
+export function isNewTerminalShortcut(input: {
+  readonly meta: boolean;
+  readonly control: boolean;
+  readonly alt: boolean;
+  readonly key: string;
+  readonly code?: string;
+}): boolean {
+  return (
+    input.control &&
+    !input.meta &&
+    !input.alt &&
+    (input.code === "Backquote" || input.key === "`" || input.key === "~")
+  );
 }
 
 export function getSidePanelTabShortcutLabel(platform: NodeJS.Platform, slot: number): string {

@@ -280,6 +280,7 @@ export const en = {
   "settings.shortcuts.newLine": "New line",
   "settings.shortcuts.toggleTerminal": "Toggle terminal",
   "settings.shortcuts.newTerminalTab": "New terminal tab",
+  "settings.shortcuts.newTerminal": "New terminal from anywhere",
   "settings.shortcuts.toggleReview": "Toggle review",
   "settings.shortcuts.switchSidePanelTab": "Switch to side panel tab",
   "settings.shortcuts.closeWorkbenchTab": "Close workbench tab",

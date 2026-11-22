@@ -245,6 +245,7 @@ export const zhCN: Partial<Messages> = {
   "settings.shortcuts.newLine": "换行",
   "settings.shortcuts.toggleTerminal": "切换终端",
   "settings.shortcuts.newTerminalTab": "新建终端标签页",
+  "settings.shortcuts.newTerminal": "从任意位置新建终端",
   "settings.shortcuts.toggleReview": "切换审阅",
   "settings.shortcuts.switchSidePanelTab": "切换到侧边面板标签页",
   "settings.shortcuts.closeWorkbenchTab": "关闭工作台标签页",

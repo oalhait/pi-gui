@@ -23,6 +23,7 @@ import {
   getDesktopCommandFromShortcut,
   getSidePanelTabCommand,
   isCloseFocusedSurfaceShortcut,
+  isNewTerminalShortcut,
   isPaletteCommand,
   isRecentThreadCommand,
   isSinglePressCommand,
@@ -239,6 +240,12 @@ export function useDesktopCommands(input: DesktopCommandsInput) {
     [desktopCommands.openSettings]: () => input.openSettings(selectedRootWorkspaceId),
     [desktopCommands.openNewThread]: openNewThread,
     [desktopCommands.toggleTerminal]: () => toggleWorkbenchTool("terminal"),
+    [desktopCommands.newTerminal]: () => {
+      if (!sidePanelAvailable || !workbench.ready) return false;
+      workbench.newTerminal().catch((error: unknown) => {
+        console.error("[renderer] newTerminal failed", error);
+      });
+    },
     [desktopCommands.toggleSidePanel]: toggleSidePanel,
     [desktopCommands.toggleReview]: () => {
       // A chord replayed from the early buffer can also arrive over IPC. Collapse
@@ -297,6 +304,20 @@ export function useDesktopCommands(input: DesktopCommandsInput) {
     if (closeSurfaceShortcut && closableSurfaceFromTarget(event.target)) {
       event.preventDefault();
       closeFocusedSurface();
+      return;
+    }
+    // Main consumes Control+` before the page sees it; this serves keydowns main never saw.
+    if (
+      isNewTerminalShortcut({
+        meta: event.metaKey,
+        control: event.ctrlKey,
+        alt: event.altKey,
+        key: event.key,
+        code: event.code,
+      })
+    ) {
+      event.preventDefault();
+      if (!event.repeat) handleCommandRef.current(desktopCommands.newTerminal);
       return;
     }
     // Main forwards these chords without consuming them, so this repeats its

@@ -80,6 +80,7 @@ import {
   desktopCommands,
   desktopIpc,
   getDesktopCommandFromShortcut,
+  isNewTerminalShortcut,
   isSinglePressCommand,
   isCloseFocusedSurfaceShortcut,
   getSidePanelTabCommand,
@@ -621,6 +622,14 @@ function createWindow(): BrowserWindow {
     }
 
     if (routeBrowserChromeShortcut(window.webContents, event, input)) return;
+
+    // Control+` opens another terminal from anywhere, the terminal included.
+    if (isNewTerminalShortcut(input)) {
+      event.preventDefault();
+      if (!input.isAutoRepeat)
+        window.webContents.send(desktopIpc.appCommand, desktopCommands.newTerminal);
+      return;
+    }
 
     // Side panel tab chords act from the terminal and extension views too. The
     // key is not consumed: that would also swallow the modifier's keyup, leaving
