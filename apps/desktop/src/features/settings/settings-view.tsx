@@ -25,6 +25,7 @@ import { SettingsPromptCacheGroup } from "./settings-prompt-cache-group";
 import { SettingsAutoCompactGroup } from "./settings-auto-compact-group";
 import { type SettingsSection, settingsSectionDefinition } from "./settings-sections";
 import { SettingsShortcutsSection } from "./settings-shortcuts-section";
+import { SettingsRemoteHostsSection } from "./settings-remote-hosts-section";
 
 export type { SettingsSection } from "./settings-sections";
 
@@ -181,6 +182,8 @@ export function SettingsView({
           ) : null}
 
           {section === "shortcuts" ? <SettingsShortcutsSection platform={platform} /> : null}
+
+          {section === "remote-hosts" ? <SettingsRemoteHostsSection /> : null}
 
           {section === "providers" ? (
             <SettingsProvidersSection
